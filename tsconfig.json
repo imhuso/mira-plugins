@@ -1,0 +1,10 @@
+{
+  "extends": "./.mira/tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": ["node"],
+    "paths": { "@mira/*": ["./.mira/packages/*/src/index.ts"] }
+  },
+  "files": ["./md.d.ts"],
+  "include": ["*/src/**/*.ts", "*/test/**/*.ts"]
+}

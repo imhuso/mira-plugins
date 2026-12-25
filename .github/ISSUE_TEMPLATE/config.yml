@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/imhuso/mira-plugins/security/advisories/new
+    about: Report security problems privately.
+  - name: Mira itself
+    url: https://github.com/imhuso/mira/issues
+    about: Problems with the app, Core or the mira command belong in imhuso/mira.

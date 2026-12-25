@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    # Runs only for public repositories: it checks out imhuso/mira without a token.
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: plugins
+    steps:
+      # Side by side, so the tests and type check of this repository do not pick up Mira's files.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: plugins
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: imhuso/mira
+          path: mira
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      # The bundles include third-party packages that the contracts resolve from Mira.
+      - run: bun install --frozen-lockfile
+        working-directory: mira
+      - run: bun run setup
+      - run: bun run check
+      - name: Check that the committed dist is current
+        run: |
+          stale=$(git status --porcelain -- ':(glob)*/dist/**')
+          if [ -n "$stale" ]; then
+            echo "$stale"
+            echo "Run 'bun run build' and commit dist."
+            exit 1
+          fi

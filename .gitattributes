@@ -1,0 +1,17 @@
+# Every checkout uses LF, so Windows builds see the same bytes as macOS and Linux.
+* text=auto eol=lf
+
+# The Windows command interpreter needs CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.zip binary
+*.gz binary
+*.wasm binary
+*.node binary
