@@ -9039,6 +9039,68 @@ var require_semver2 = __commonJS(function(exports, module) {
 
 // models-magpie/README.md
 var README_default = "# Magpie Local Gateway (`models-magpie`)\n\nAutomatically discovers and connects to a locally running **Magpie** AI gateway, supporting multi-upstream model aggregation, pinned routing groups (`auto/*` / `group/*`), and automatic protocol matching by model family.\n\n> [!NOTE]\n> If the active runtime has already registered a native Magpie provider, this plugin automatically yields to avoid duplicate entries in the model picker.\n\n## Requirements\n\nA Magpie gateway running on this computer, or one reachable at the `baseUrl` you set.\n\n## Install\n\n```sh\nmira plugin add imhuso/mira-plugins/models-magpie --enable\n```\n\n## Features\n\n- **Zero-config discovery**: When `baseUrl` is unset, reads the address in `~/.config/magpie/gateway.json`, then falls back to common `127.0.0.1` ports (`3425`, `8317`, `8080`, `3000`, `8787`).\n- **Smart protocol dispatch**:\n  - Claude family (including routing groups such as `auto/claude-opus-5.5`) -> `anthropic-messages`\n  - OpenAI / GPT / Codex family -> `openai-responses`\n  - All other upstream models -> `openai-completions`\n- **Keychain authentication**: Reads `secret://magpie` from the system keychain (can be bound to a gateway key via CLI).\n\n## Quick Setup\n\n```bash\n# Generate a gateway key, then store it in Mira (paste it on stdin)\nmagpie gateway-key add mira\nmira secret set magpie --value-stdin\n```\n\n## Settings\n\n| Field | Default | Description |\n|---|---|---|\n| `baseUrl` | `\"\"` (auto-detect) | Magpie gateway URL, e.g. `http://127.0.0.1:3425/v1` |\n| `secretId` | `\"magpie\"` | Keychain secret ID |\n| `apiOverride` | `\"\"` | Force a single protocol for all models (leave empty for automatic per-model selection) |\n";
+// models-magpie/locales/en.json
+var en_default = {
+  name: "Magpie Model Gateway",
+  description: "Automatically detects a local Magpie gateway, aggregates direct and routing-group models across upstreams, and matches the best protocol for each model family.",
+  settings: {
+    baseUrl: {
+      label: "Gateway URL",
+      description: "Magpie gateway base URL (e.g. http://127.0.0.1:3425/v1). Leave blank to auto-detect on 127.0.0.1."
+    },
+    secretId: {
+      label: "Secret ID",
+      description: "Keychain secret ID for gateway key (run: magpie gateway-key add mira)."
+    },
+    apiOverride: {
+      label: "Protocol Override",
+      description: "Optional protocol override for all models (leave empty for per-model auto selection)."
+    }
+  },
+  messages: {
+    "status.yieldedToRuntime": "Already connected through built-in runtime configuration",
+    "group.routing": "Routing group",
+    "error.notJson": "{{url}} did not return JSON (content-type: {{contentType}}); this address is not a Magpie gateway",
+    "status.tooltipTitle": "Magpie Gateway",
+    "status.tooltipServed": "Served by: {{servedId}}",
+    "status.tooltipTtft": "TTFT: {{ms}}ms",
+    "alert.refused": "refused",
+    "alert.failover": "Failover: {{reasons}} \u2192 {{served}}",
+    "alert.upstreamFailed": "Upstream request failed: {{reasons}}",
+    "alert.cacheInvalidated": "Switched upstream account; prompt cache invalidated for this turn"
+  }
+};
+// models-magpie/locales/zh-CN.json
+var zh_CN_default = {
+  name: "Magpie \u6A21\u578B\u7F51\u5173",
+  description: "\u81EA\u52A8\u63A2\u6D4B\u672C\u673A Magpie \u7F51\u5173\uFF0C\u805A\u5408\u591A\u4E0A\u6E38\u76F4\u8FDE\u4E0E\u8DEF\u7531\u7EC4\u6A21\u578B\u5E76\u6309\u6A21\u578B\u5BB6\u65CF\u81EA\u52A8\u5339\u914D\u6700\u4F73\u534F\u8BAE\u3002",
+  settings: {
+    baseUrl: {
+      label: "\u7F51\u5173\u5730\u5740",
+      description: "Magpie \u7F51\u5173\u57FA\u7840\u5730\u5740\uFF08\u4F8B\u5982 http://127.0.0.1:3425/v1\uFF09\uFF0C\u7559\u7A7A\u65F6\u81EA\u52A8\u63A2\u6D4B\u672C\u673A 127.0.0.1\u3002"
+    },
+    secretId: {
+      label: "\u5BC6\u94A5 ID",
+      description: "\u7F51\u5173\u5BC6\u94A5\u5728\u7CFB\u7EDF\u94A5\u5319\u4E32\u4E2D\u7684 ID\uFF08\u8FD0\u884C magpie gateway-key add mira \u83B7\u53D6\uFF09\u3002"
+    },
+    apiOverride: {
+      label: "\u534F\u8BAE\u8986\u76D6",
+      description: "\u53EF\u9009\uFF1A\u4E3A\u6240\u6709\u6A21\u578B\u5F3A\u5236\u6307\u5B9A\u534F\u8BAE\uFF08\u7559\u7A7A\u5219\u6309\u6A21\u578B\u81EA\u52A8\u9009\u62E9\uFF09\u3002"
+    }
+  },
+  messages: {
+    "status.yieldedToRuntime": "\u5DF2\u7ECF\u901A\u8FC7\u5185\u7F6E\u8FD0\u884C\u65F6\u914D\u7F6E\u63A5\u5165",
+    "group.routing": "\u8DEF\u7531\u7EC4",
+    "error.notJson": "{{url}} \u8FD4\u56DE\u7684\u4E0D\u662F JSON\uFF08content-type: {{contentType}}\uFF09\uFF0C\u8FD9\u4E2A\u5730\u5740\u4E0D\u662F magpie \u7F51\u5173",
+    "status.tooltipTitle": "Magpie \u7F51\u5173",
+    "status.tooltipServed": "\u5B9E\u9645\u5E94\u7B54\uFF1A{{servedId}}",
+    "status.tooltipTtft": "\u9996\u5B57\u8017\u65F6\uFF1A{{ms}}ms",
+    "alert.refused": "\u62D2\u7B54",
+    "alert.failover": "\u8DEF\u7531\u5207\u6362\uFF1A{{reasons}} \u2192 {{served}}",
+    "alert.upstreamFailed": "\u4E0A\u6E38\u8BF7\u6C42\u5931\u8D25\uFF1A{{reasons}}",
+    "alert.cacheInvalidated": "\u5DF2\u5207\u6362\u4E0A\u6E38\u8D26\u53F7\uFF0C\u672C\u8F6E\u7F13\u5B58\u5931\u6548"
+  }
+};
 
 // models-magpie/src/index.ts
 import * as fs3 from "fs";
@@ -12201,7 +12263,7 @@ var error = () => {
     }
   };
 };
-function en_default() {
+function en_default2() {
   return {
     localeError: error()
   };
@@ -13679,7 +13741,7 @@ var safeDecodeAsync = /* @__PURE__ */ _safeDecodeAsync(ZodRealError);
 // .mira/node_modules/.bun/zod@4.6.7/node_modules/zod/v4/classic/schemas.js
 function _ensureDefaultLocale() {
   if (!globalConfig.localeError)
-    config(en_default());
+    config(en_default2());
 }
 function _ensureDefaultMemoizer() {
   if (!globalConfig.memoizer)
@@ -17469,7 +17531,7 @@ var error2 = () => {
     }
   };
 };
-function en_default2() {
+function en_default3() {
   return {
     localeError: error2()
   };
@@ -18833,7 +18895,7 @@ var safeDecodeAsync2 = /* @__PURE__ */ _safeDecodeAsync2(ZodRealError2);
 // node_modules/zod/v4/classic/schemas.js
 function _ensureDefaultLocale2() {
   if (!globalConfig2.localeError)
-    config2(en_default2());
+    config2(en_default3());
 }
 function _ensureDefaultMemoizer2() {
   if (!globalConfig2.memoizer)
@@ -19893,15 +19955,24 @@ function formatServedModelShort(servedId) {
   const slash = trimmed.lastIndexOf("/");
   return slash >= 0 && slash < trimmed.length - 1 ? trimmed.slice(slash + 1) : trimmed;
 }
-function extractRouteAlerts(route) {
+var defaultTelemetryT = (key, params) => {
+  const template = en_default.messages[key] ?? key;
+  if (!params)
+    return template;
+  return template.replace(/\{\{(\w+)\}\}/g, (match, name) => {
+    const value = params[name];
+    return value === undefined ? match : String(value);
+  });
+};
+function extractRouteAlerts(route, t = defaultTelemetryT) {
   if (route.status === 499)
     return [];
   const alerts = [];
   const tries = route.tries ?? [];
-  const failed = tries.filter((t) => t.status !== 200 && t.status !== 499);
+  const failed = tries.filter((tItem) => tItem.status !== 200 && tItem.status !== 499);
   if (failed.length > 0) {
     const reasons = [
-      ...new Set(failed.map((t) => `${t.id ?? "upstream"} ${t.fail === "refused" ? "\u62D2\u7B54" : String(t.status ?? "?")}`))
+      ...new Set(failed.map((tItem) => `${tItem.id ?? "upstream"} ${tItem.fail === "refused" ? t("alert.refused") : String(tItem.status ?? "?")}`))
     ];
     let served;
     if (route.status === 200) {
@@ -19912,15 +19983,16 @@ function extractRouteAlerts(route) {
         }
       }
     }
+    const reasonText = reasons.join(", ");
     alerts.push({
       key: `fail:${reasons.join(",")}`,
-      text: served ? `\u8DEF\u7531\u5207\u6362\uFF1A${reasons.join("\u3001")} \u2192 ${served}` : `\u4E0A\u6E38\u8BF7\u6C42\u5931\u8D25\uFF1A${reasons.join("\u3001")}`
+      text: served ? t("alert.failover", { reasons: reasonText, served }) : t("alert.upstreamFailed", { reasons: reasonText })
     });
   }
   if (route.affinity?.kept === false) {
     alerts.push({
       key: "cache",
-      text: "\u5DF2\u5207\u6362\u4E0A\u6E38\u8D26\u53F7\uFF0C\u672C\u8F6E\u7F13\u5B58\u5931\u6548"
+      text: t("alert.cacheInvalidated")
     });
   }
   return alerts;
@@ -20594,7 +20666,16 @@ function resolveMagpieGroupCandidatesFromConfig(configDir, modelId) {
 var MAGPIE_PROVIDER_ID = "magpie";
 var MAGPIE_SECRET_ID = "magpie";
 var MAGPIE_KEY_SETUP_HINT = "magpie gateway-key add mira";
-var MAGPIE_YIELDED_MESSAGE = "\u5DF2\u7ECF\u901A\u8FC7\u5185\u7F6E\u8FD0\u884C\u65F6\u914D\u7F6E\u63A5\u5165";
+var MAGPIE_YIELDED_MESSAGE = en_default.messages["status.yieldedToRuntime"];
+var defaultT = (key, params) => {
+  const template = en_default.messages[key] ?? key;
+  if (!params)
+    return template;
+  return template.replace(/\{\{(\w+)\}\}/g, (match, name) => {
+    const value = params[name];
+    return value === undefined ? match : String(value);
+  });
+};
 function resolveMiraMagpieVersion(env = process.env) {
   return resolveMiraProductVersionFromEnv(env, {
     buildVersion: typeof __MIRA_BUILD_VERSION__ === "string" ? __MIRA_BUILD_VERSION__ : undefined
@@ -20845,23 +20926,24 @@ function isMagpieRoutingTag(raw) {
   return lower === "routing" || lower === "routing group" || lower === "routing-group" || lower === "routing_group" || lower === "routing groups" || lower === "routing-groups" || lower === "routing_groups" || lower === "auto" || lower === "group" || lower === "\u8DEF\u7531\u7EC4";
 }
 function upstreamOf(item) {
+  const routingLabel = en_default.messages["group.routing"];
   const label = item.magpie_label?.trim();
   if (label) {
     const sepIdx = label.lastIndexOf(" \xB7 ");
     if (sepIdx !== -1) {
       const tail = label.slice(sepIdx + 3).trim();
       if (tail) {
-        return isMagpieRoutingTag(tail) ? "\u8DEF\u7531\u7EC4" : tail;
+        return isMagpieRoutingTag(tail) ? routingLabel : tail;
       }
     }
   }
   const ownedBy = item.owned_by?.trim();
   if (ownedBy) {
-    return isMagpieRoutingTag(ownedBy) ? "\u8DEF\u7531\u7EC4" : ownedBy;
+    return isMagpieRoutingTag(ownedBy) ? routingLabel : ownedBy;
   }
   const slashIdx = item.id.indexOf("/");
   const firstSeg = slashIdx !== -1 ? item.id.slice(0, slashIdx) : item.id;
-  return isMagpieRoutingTag(firstSeg) ? "\u8DEF\u7531\u7EC4" : firstSeg;
+  return isMagpieRoutingTag(firstSeg) ? routingLabel : firstSeg;
 }
 var MAX_DECLARED_SINGLE_TURN_OUTPUT_TOKENS = 128000;
 var INFLATED_OUTPUT_TOKENS_FALLBACK = 65536;
@@ -20879,7 +20961,7 @@ function sanitizeMagpieMaxOutputTokens(rawMaxOutput, contextWindow) {
   }
   return floored;
 }
-async function fetchMagpieModels(baseUrl, apiKey, apiOverride, fetchImpl, userAgent = resolveMiraMagpieUserAgent(), configDir) {
+async function fetchMagpieModels(baseUrl, apiKey, apiOverride, fetchImpl, userAgent = resolveMiraMagpieUserAgent(), configDir, t = defaultT) {
   if (!baseUrl) {
     throw new Error("Magpie gateway baseUrl is not configured and could not be auto-detected on 127.0.0.1");
   }
@@ -20898,19 +20980,19 @@ async function fetchMagpieModels(baseUrl, apiKey, apiOverride, fetchImpl, userAg
   });
   const contentType = res.headers.get("content-type") ?? "unknown";
   if (res.status >= 300 && res.status < 400) {
-    throw new Error(`${url} \u8FD4\u56DE\u7684\u4E0D\u662F JSON\uFF08content-type: ${contentType}\uFF09\uFF0C\u8FD9\u4E2A\u5730\u5740\u4E0D\u662F magpie \u7F51\u5173`);
+    throw new Error(t("error.notJson", { url, contentType }));
   }
   if (!res.ok) {
     throw new Error(`HTTP ${res.status} ${res.statusText} from ${url}`);
   }
   if (!contentType.toLowerCase().includes("json")) {
-    throw new Error(`${url} \u8FD4\u56DE\u7684\u4E0D\u662F JSON\uFF08content-type: ${contentType}\uFF09\uFF0C\u8FD9\u4E2A\u5730\u5740\u4E0D\u662F magpie \u7F51\u5173`);
+    throw new Error(t("error.notJson", { url, contentType }));
   }
   let body;
   try {
     body = await res.json();
   } catch {
-    throw new Error(`${url} \u8FD4\u56DE\u7684\u4E0D\u662F JSON\uFF08content-type: ${contentType}\uFF09\uFF0C\u8FD9\u4E2A\u5730\u5740\u4E0D\u662F magpie \u7F51\u5173`);
+    throw new Error(t("error.notJson", { url, contentType }));
   }
   const items = Array.isArray(body?.data) ? body.data : [];
   const providerMetaIndex = configDir ? loadMagpieProviderMetaIndex(configDir) : undefined;
@@ -20928,7 +21010,7 @@ async function fetchMagpieModels(baseUrl, apiKey, apiOverride, fetchImpl, userAg
     const cacheWritePerMTok = toPerMTok(item.pricing?.input_cache_write ?? item.pricing?.cache_write);
     const hasPricing = inputPerMTok !== undefined || outputPerMTok !== undefined || cacheReadPerMTok !== undefined || cacheWritePerMTok !== undefined;
     const rawGroup = upstreamOf(item);
-    const isRoutingGroup = rawGroup === "\u8DEF\u7531\u7EC4";
+    const isRoutingGroup = isMagpieRoutingTag(rawGroup);
     const providerMeta = !isRoutingGroup ? providerMetaIndex?.resolve({
       owner: item.owned_by,
       group: rawGroup,
@@ -20936,7 +21018,7 @@ async function fetchMagpieModels(baseUrl, apiKey, apiOverride, fetchImpl, userAg
     }) : undefined;
     const routingGroupMeta = isRoutingGroup ? providerMetaIndex?.resolveGroup?.(item.id) : undefined;
     const labelHasUpstreamTail = Boolean(item.magpie_label?.includes(" \xB7 "));
-    const group = !isRoutingGroup && !labelHasUpstreamTail && providerMeta?.name ? providerMeta.name : rawGroup;
+    const group = isRoutingGroup ? t("group.routing") : !labelHasUpstreamTail && providerMeta?.name ? providerMeta.name : rawGroup;
     const ownerIcon = !isRoutingGroup ? providerMeta?.icon : undefined;
     const displayName = item.display_name?.trim() || (isRoutingGroup ? routingGroupMeta?.name : undefined);
     const supportsThinking = typeof item.reasoning === "boolean" ? item.reasoning : reasoningLevels !== undefined ? true : /claude|o1|o3|o4|reason/i.test(item.id) ? true : undefined;
@@ -20973,8 +21055,8 @@ async function fetchMagpieModels(baseUrl, apiKey, apiOverride, fetchImpl, userAg
       } : {}
     };
   });
-  const routingModels = mapped.filter((m) => m.group === "\u8DEF\u7531\u7EC4");
-  const directModels = mapped.filter((m) => m.group !== "\u8DEF\u7531\u7EC4");
+  const routingModels = mapped.filter((m) => isMagpieRoutingTag(m.group));
+  const directModels = mapped.filter((m) => !isMagpieRoutingTag(m.group));
   return [...routingModels, ...directModels];
 }
 function createModelsMagpiePlugin(options = {}) {
@@ -20989,14 +21071,15 @@ function createModelsMagpiePlugin(options = {}) {
   const resolveEffectiveUserAgent = () => options.userAgent?.trim() || resolveMiraMagpieUserAgent();
   return definePlugin({
     id: "models-magpie",
-    name: "Magpie \u6A21\u578B\u7F51\u5173",
-    description: "\u81EA\u52A8\u63A2\u6D4B\u672C\u673A Magpie \u7F51\u5173\uFF0C\u805A\u5408\u591A\u4E0A\u6E38\u76F4\u8FDE\u4E0E\u8DEF\u7531\u7EC4\u6A21\u578B\u5E76\u6309\u6A21\u578B\u5BB6\u65CF\u81EA\u52A8\u5339\u914D\u6700\u4F73\u534F\u8BAE\u3002",
-    version: "0.1.0",
+    name: en_default.name,
+    description: en_default.description,
+    version: "0.2.0",
     author: "Mira",
     builtin: false,
     extensionPoints: [MODEL_PROVIDER_EXTENSION_POINT, STATUS_CONTRIBUTION_POINT],
     readme: README_default,
-    api: "^1",
+    locales: { en: en_default, "zh-CN": zh_CN_default },
+    api: "^1.1",
     requires: ["secrets"],
     provides: ["models.magpie.status"],
     essential: false,
@@ -21008,7 +21091,9 @@ function createModelsMagpiePlugin(options = {}) {
         const status = {
           yieldedToPi: true,
           statusCode: "yielded_to_runtime",
-          message: MAGPIE_YIELDED_MESSAGE,
+          get message() {
+            return ctx.t("status.yieldedToRuntime");
+          },
           setupHint: MAGPIE_KEY_SETUP_HINT
         };
         ctx.provide("models.magpie.status", status);
@@ -21073,7 +21158,8 @@ function createModelsMagpiePlugin(options = {}) {
           if (latest) {
             lastAlertBySession.set(sessionId, {
               modelId: currentModelId,
-              text: latest.text
+              route,
+              key: latest.key
             });
           }
         } else {
@@ -21185,7 +21271,10 @@ function createModelsMagpiePlugin(options = {}) {
           const ttftEntry = lastTtftBySession.get(statusCtx.sessionId);
           const ttftMs = ttftEntry && (!currentModelId || !ttftEntry.modelId || ttftEntry.modelId === currentModelId) ? ttftEntry.ms : undefined;
           const alertEntry = lastAlertBySession.get(statusCtx.sessionId);
-          const alertText = alertEntry && (!currentModelId || alertEntry.modelId === currentModelId) ? alertEntry.text : undefined;
+          const alertText = alertEntry && (!currentModelId || alertEntry.modelId === currentModelId) ? (() => {
+            const localizedAlerts = extractRouteAlerts(alertEntry.route, ctx.t);
+            return localizedAlerts.find((a) => a.key === alertEntry.key)?.text ?? localizedAlerts[localizedAlerts.length - 1]?.text;
+          })() : undefined;
           const parts = [];
           if (ttftMs !== undefined) {
             parts.push(ttftMs >= 1000 ? `${(ttftMs / 1000).toFixed(1)}s` : `${Math.round(ttftMs)}ms`);
@@ -21202,9 +21291,9 @@ function createModelsMagpiePlugin(options = {}) {
             tone,
             text: parts.join(" \xB7 "),
             tooltip: [
-              "Magpie \u7F51\u5173",
-              activeServedId ? `\u5B9E\u9645\u5E94\u7B54\uFF1A${activeServedId}` : null,
-              ttftMs !== undefined ? `\u9996\u5B57\u8017\u65F6\uFF1A${Math.round(ttftMs)}ms` : null,
+              ctx.t("status.tooltipTitle"),
+              activeServedId ? ctx.t("status.tooltipServed", { servedId: activeServedId }) : null,
+              ttftMs !== undefined ? ctx.t("status.tooltipTtft", { ms: Math.round(ttftMs) }) : null,
               alertText ? alertText : null
             ].filter(Boolean).join(" \xB7 ")
           };
@@ -21249,7 +21338,7 @@ function createModelsMagpiePlugin(options = {}) {
               resolveBaseUrl(),
               secrets.get(`secret://${secretId}`)
             ]);
-            return fetchMagpieModels(baseUrl, key, apiOverride, fetchImpl, resolveEffectiveUserAgent(), configDir);
+            return fetchMagpieModels(baseUrl, key, apiOverride, fetchImpl, resolveEffectiveUserAgent(), configDir, ctx.t);
           },
           resolveModelTarget: (modelId) => {
             if (!modelId.startsWith("group/") && !modelId.startsWith("auto/")) {
@@ -21282,7 +21371,7 @@ function createModelsMagpiePlugin(options = {}) {
                 resolveBaseUrl(),
                 secrets.get(`secret://${secretId}`)
               ]);
-              await fetchMagpieModels(baseUrl, key, apiOverride, fetchImpl, resolveEffectiveUserAgent(), configDir);
+              await fetchMagpieModels(baseUrl, key, apiOverride, fetchImpl, resolveEffectiveUserAgent(), configDir, ctx.t);
               return { ok: true };
             } catch (err) {
               return {

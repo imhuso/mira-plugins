@@ -624,7 +624,7 @@ describe("@mira/plugin-telegram (grammY)", () => {
     const notifyReq = requests.filter((r) => r.url.endsWith("/sendMessage")).at(-1);
     expect(notifyReq?.body?.parse_mode).toBe("HTML");
     const targets = await provider.listTargets!();
-    expect(targets).toEqual([{ id: "777001", name: "已绑定私聊 (777001)" }]);
+    expect(targets).toEqual([{ id: "777001", name: "Bound private chat (777001)" }]);
 
     unsub();
     await kernel.dispose();
@@ -1491,20 +1491,20 @@ describe("@mira/plugin-telegram (grammY)", () => {
 
       // 1. Authorized press: toast with the button label, card edited to a terminal state.
       expect(answerFor("cbq_1")).toHaveLength(1);
-      expect(String(answerFor("cbq_1")[0]?.body?.text)).toBe("已提交：批准");
+      expect(String(answerFor("cbq_1")[0]?.body?.text)).toBe("Submitted: 批准");
       const edit20 = edits.filter((e) => e.body?.message_id === 20);
       expect(edit20).toHaveLength(1);
-      expect(String(edit20[0]!.body?.text)).toContain("✓ 已选择：批准");
+      expect(String(edit20[0]!.body?.text)).toContain("✓ Selected: 批准");
       // The status line always carries the press time (HH:MM).
       expect(String(edit20[0]!.body?.text)).toMatch(
-        /✓ 已选择：批准 · \d{2}:\d{2}$/,
+        /✓ Selected: 批准 · \d{2}:\d{2}$/,
       );
       expect(edit20[0]!.body?.parse_mode).toBeUndefined();
       expect(edit20[0]!.body?.reply_markup).toEqual({ inline_keyboard: [] });
 
       // 2. Re-press on the same card (chat_id:message_id): ack only, no edit, no new action event.
       expect(answerFor("cbq_2")).toHaveLength(1);
-      expect(answerFor("cbq_2")[0]?.body?.text).toBe("已处理，无需重复操作");
+      expect(answerFor("cbq_2")[0]?.body?.text).toBe("Already handled; no need to repeat.");
       expect(edits.filter((e) => e.body?.message_id === 20)).toHaveLength(1);
 
       // 3. Edit failure is logged with message_id, action still dispatched.
@@ -1515,7 +1515,7 @@ describe("@mira/plugin-telegram (grammY)", () => {
         requests.some((r) => r.method === "editMessageReplyMarkup" && r.body?.message_id === 22),
       ).toBe(true);
       expect(edits.some((e) => e.body?.message_id === 22)).toBe(false);
-      expect(String(answerFor("cbq_5")[0]?.body?.text)).toBe("已提交：批准");
+      expect(String(answerFor("cbq_5")[0]?.body?.text)).toBe("Submitted: 批准");
 
       const actions = inboundEvents.filter((e) => e.kind === "action");
       expect(actions).toHaveLength(3);

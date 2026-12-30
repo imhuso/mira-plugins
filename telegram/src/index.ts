@@ -1,6 +1,8 @@
 import pluginReadme from "../README.md" with { type: "text" };
+import en from "../locales/en.json";
+import zhCN from "../locales/zh-CN.json";
 import { randomBytes } from "node:crypto";
-import { definePlugin, type PluginManifest } from "@mira/kernel";
+import { definePlugin, type PluginLocale, type PluginLocales, type PluginManifest } from "@mira/kernel";
 import {
   CHANNEL_CONTRIBUTION_POINT,
   COMMAND_CONTRIBUTION_POINT,
@@ -82,10 +84,45 @@ const STORAGE_SECOND_BOT_DISABLED_KEY = "secondBotDisabled";
 const FORUM_TOPICS_SECOND_STORAGE_KEY = "forum_topics_v1_2";
 const REMOTE_CONTROL_BINDINGS_KV_KEY = "remote_control:bindings_v1";
 
+type TranslateFn = (
+  key: string,
+  params?: Readonly<Record<string, string | number>>,
+) => string;
+
+const TELEGRAM_LOCALES: PluginLocales = { en, "zh-CN": zhCN };
+
+function findLocale(language: string): PluginLocale | undefined {
+  if (TELEGRAM_LOCALES[language]) return TELEGRAM_LOCALES[language];
+  const base = language.toLowerCase().split("-")[0];
+  const tag = Object.keys(TELEGRAM_LOCALES).find(
+    (key) => key.toLowerCase().split("-")[0] === base,
+  );
+  return tag === undefined ? undefined : TELEGRAM_LOCALES[tag];
+}
+
+function lookupTelegramMessage(
+  language: string,
+  key: string,
+  params?: Readonly<Record<string, string | number>>,
+): string {
+  const template =
+    (findLocale(language) ?? TELEGRAM_LOCALES.en)?.messages?.[key] ??
+    TELEGRAM_LOCALES.en?.messages?.[key] ??
+    key;
+  if (!params) return template;
+  return template.replace(/\{\{(\w+)\}\}/g, (match, name: string) => {
+    const value = params[name];
+    return value === undefined ? match : String(value);
+  });
+}
+
+const defaultTranslate: TranslateFn = (key, params) =>
+  lookupTelegramMessage("en", key, params);
+
 interface TelegramChannelSlot {
   readonly id: string;
   readonly name: string;
-  readonly description: string;
+  readonly descriptionKey: string;
   readonly secretKey: string;
   readonly offsetKey: string;
   readonly legacyMigratedKey?: string;
@@ -107,7 +144,7 @@ const TELEGRAM_CHANNEL_SLOTS: readonly TelegramChannelSlot[] = [
   {
     id: TELEGRAM_CHANNEL_ID,
     name: "Telegram",
-    description: "Telegram Bot 通知与双向远程控制通道",
+    descriptionKey: "channel.description.primary",
     secretKey: SECRET_BOT_TOKEN_KEY,
     offsetKey: STORAGE_OFFSET_KEY,
     legacyMigratedKey: STORAGE_LEGACY_MIGRATED_KEY,
@@ -127,7 +164,7 @@ const TELEGRAM_CHANNEL_SLOTS: readonly TelegramChannelSlot[] = [
   {
     id: TELEGRAM_SECOND_CHANNEL_ID,
     name: "Telegram 2",
-    description: "第二个 Telegram Bot 通知与双向远程控制通道（与 Telegram 独立配置与运行）",
+    descriptionKey: "channel.description.secondary",
     secretKey: SECRET_BOT_TOKEN_SECOND_KEY,
     offsetKey: STORAGE_OFFSET_SECOND_KEY,
     forumTopicsStorageKey: FORUM_TOPICS_SECOND_STORAGE_KEY,
@@ -152,8 +189,12 @@ function extractBotId(token: string): number | undefined {
   return Number.isSafeInteger(id) && id > 0 ? id : undefined;
 }
 
-function duplicateTokenMessage(existingName: string, targetName: string): string {
-  return `该机器人已被「${existingName}」使用，请为「${targetName}」配置另一个不同的 Bot Token，避免两个渠道互抢消息。`;
+function duplicateTokenMessage(
+  t: TranslateFn,
+  existingName: string,
+  targetName: string,
+): string {
+  return t("error.duplicateToken", { existingName, targetName });
 }
 
 interface TelegramMessageEntity {
@@ -566,75 +607,75 @@ export const telegramSettingsSchema = z
       .min(1)
       .max(300)
       .default(2)
-      .describe("长轮询连接断开后的重连间隔秒数（1–300）"),
+      .describe("Delay in seconds before reconnecting after long polling drops (1-300)."),
     apiBaseUrl: z
       .string()
       .default(DEFAULT_TELEGRAM_API_URL)
-      .describe("Telegram Bot API 基础地址（支持配置自建反代地址）"),
+      .describe("Telegram Bot API base URL (supports a self-hosted reverse proxy)."),
     enableSecondBot: z
       .boolean()
       .default(false)
       .describe(
-        "启用第二个独立的 Telegram Bot 渠道（telegram-2），用于再接入一个机器人（例如群聊与本人私聊分开）。若已保存第二个 Token 则自动视为启用；关闭时隐藏该渠道并停止轮询，保留 Token 与绑定。",
+        "Enable a second independent Telegram Bot channel (telegram-2), for example to separate group chat from private chat. Automatically treated as enabled when a second token is already saved; turning it off hides the channel and stops polling while keeping the token and binding.",
       ),
     directTrigger: z
       .boolean()
       .default(false)
-      .describe("Telegram 群聊免 @ 直发开关（默认关）；打开后未 @ 的普通群消息携带 directTrigger: true，addressed 保持真实值。"),
+      .describe("Trigger Telegram on group messages without an @mention (off by default). Normal group messages carry directTrigger: true while addressed keeps its real value."),
     contextSize: z
       .number()
       .int()
       .min(0)
       .max(MAX_CONTEXT_SIZE)
       .default(0)
-      .describe("Telegram 群聊触发时附带的最近未投递消息条数（0–50，默认 0，仅存内存，内容不可信、只能作上下文）。"),
+      .describe("Number of recent undelivered group messages attached on trigger (0-50, default 0, memory only). Content is untrusted and used as context only."),
     debounceSeconds: z
       .number()
       .int()
       .min(0)
       .max(MAX_DEBOUNCE_SECONDS)
       .default(0)
-      .describe("Telegram 同一群、同一话题、同一发送者的攒批安静期秒数（0 关闭；命令、按钮与直接回复机器人的消息不受影响）。"),
+      .describe("Quiet-period seconds to batch messages from the same group, topic, and sender (0 disables; commands, buttons, and direct replies to the bot bypass it)."),
     minIntervalSeconds: z
       .number()
       .int()
       .min(0)
       .max(MAX_MIN_INTERVAL_SECONDS)
       .default(0)
-      .describe("Telegram 同一群/话题的最小触发间隔秒数（0 关闭；命令、按钮与直接回复机器人的消息不受影响）。"),
+      .describe("Minimum trigger interval in seconds per group or topic (0 disables; commands, buttons, and direct replies to the bot bypass it)."),
     muted: z
       .boolean()
       .default(false)
-      .describe("Telegram 静音开关（默认关）；开启后不投递消息/命令/按钮、不记上下文、清空缓冲且不主动发送，解除后不补发。"),
+      .describe("Mute Telegram (off by default). Stops delivering messages, commands, and buttons, stops recording context, clears buffers, and blocks proactive sends; dropped messages are not replayed when unmuted."),
     directTrigger2: z
       .boolean()
       .default(false)
-      .describe("Telegram 2 群聊免 @ 直发开关（默认关）。"),
+      .describe("Trigger Telegram 2 on group messages without an @mention (off by default)."),
     contextSize2: z
       .number()
       .int()
       .min(0)
       .max(MAX_CONTEXT_SIZE)
       .default(0)
-      .describe("Telegram 2 群聊上下文条数（0–50，默认 0，仅存内存）。"),
+      .describe("Number of recent undelivered group messages attached on trigger for Telegram 2 (0-50, default 0, memory only)."),
     debounceSeconds2: z
       .number()
       .int()
       .min(0)
       .max(MAX_DEBOUNCE_SECONDS)
       .default(0)
-      .describe("Telegram 2 攒批安静期秒数（0 关闭）。"),
+      .describe("Quiet-period seconds to batch messages for Telegram 2 (0 disables)."),
     minIntervalSeconds2: z
       .number()
       .int()
       .min(0)
       .max(MAX_MIN_INTERVAL_SECONDS)
       .default(0)
-      .describe("Telegram 2 最小触发间隔秒数（0 关闭）。"),
+      .describe("Minimum trigger interval in seconds per group or topic for Telegram 2 (0 disables)."),
     muted2: z
       .boolean()
       .default(false)
-      .describe("Telegram 2 静音开关（默认关）。"),
+      .describe("Mute Telegram 2 (off by default)."),
   });
 
 export type TelegramSettings = z.output<typeof telegramSettingsSchema>;
@@ -807,18 +848,24 @@ export function decodeTelegramCallbackData(
  * them and they bloat every card. The card header already carries a short session id;
  * http(s) links are attached as a URL button by `sendCard`.
  */
-export function renderCardToTelegramHtml(card: ChannelActionCard): string {
+export function renderCardToTelegramHtml(
+  card: ChannelActionCard,
+  t: TranslateFn = defaultTranslate,
+): string {
   const bodyLines = [card.title.trim()];
   if (card.body.trim()) {
     bodyLines.push("", card.body.trim());
   }
   if (card.actions.length === 0) {
-    bodyLines.push("", "请在 Mira 中处理。");
+    bodyLines.push("", t("card.handleInMira"));
   }
   return renderOutboundTextToTelegramHtml(bodyLines.join("\n"));
 }
 
-function buildTelegramCardKeyboard(card: ChannelActionCard): InlineKeyboard {
+function buildTelegramCardKeyboard(
+  card: ChannelActionCard,
+  t: TranslateFn = defaultTranslate,
+): InlineKeyboard {
   const keyboard = new InlineKeyboard();
   let rowCount = 0;
   for (const action of card.actions) {
@@ -838,7 +885,7 @@ function buildTelegramCardKeyboard(card: ChannelActionCard): InlineKeyboard {
       card.deepLink.startsWith("http://"))
   ) {
     if (rowCount > 0) keyboard.row();
-    keyboard.url("在 App 中打开", card.deepLink);
+    keyboard.url(t("card.openInApp"), card.deepLink);
   }
   return keyboard;
 }
@@ -850,13 +897,13 @@ export function createTelegramPlugin(
 
   return definePlugin({
     id: TELEGRAM_CHANNEL_ID,
-    name: "Telegram",
-    description: "连接最多两个独立的 Telegram Bot（telegram、telegram-2），绑定后即可远程与 Mira 对话、审批卡片并接收任务通知。",
-    version: "0.2.0",
+    name: en.name,
+    description: en.description,
+    version: "0.3.0",
     author: "Mira",
     builtin: false,
     essential: false,
-    api: "^1",
+    api: "^1.1",
     requires: ["app"],
     extensionPoints: [
       CHANNEL_CONTRIBUTION_POINT,
@@ -864,6 +911,7 @@ export function createTelegramPlugin(
       COMMAND_CONTRIBUTION_POINT,
     ],
     readme: pluginReadme,
+    locales: TELEGRAM_LOCALES,
     settings: telegramSettingsSchema,
     apply(ctx) {
       const app = ctx.service<AppHostLike>("app").forPlugin(TELEGRAM_CHANNEL_ID);
@@ -1886,6 +1934,7 @@ export function createTelegramPlugin(
             app.channels.notifyUpdated(slot.id);
           },
           slot.forumTopicsStorageKey,
+          (key, params) => ctx.t(key, params),
         );
 
         /**
@@ -2122,11 +2171,13 @@ export function createTelegramPlugin(
                   .filter(Boolean)
                   .join(" ") || "Telegram User";
             const contextSenderName = isAutoForward
-              ? `频道「${channelLabel ?? chatId}」（自动转发）`
+              ? ctx.t("context.autoForward", { channel: channelLabel ?? chatId })
               : isChannelIdentity
-                ? `频道身份「${channelLabel ?? msg.sender_chat!.id}」`
+                ? ctx.t("context.channelIdentity", {
+                    channel: channelLabel ?? String(msg.sender_chat!.id),
+                  })
                 : anonymousAdmin
-                  ? "群匿名管理员"
+                  ? ctx.t("context.anonymousAdmin")
                   : senderName;
             const timestamp = (msg.date ?? Math.floor(Date.now() / 1000)) * 1000;
             // Messages in General carry no topic; only a mapped topic tags the lane.
@@ -2297,7 +2348,7 @@ export function createTelegramPlugin(
             const pressedAt = Date.now();
             const prevPress = recentCardPresses.get(pressKey);
             if (prevPress !== undefined && pressedAt - prevPress < CARD_PRESS_DEDUP_MS) {
-              await answer("已处理，无需重复操作");
+              await answer(ctx.t("card.alreadyHandled"));
               return;
             }
             recentCardPresses.set(pressKey, pressedAt);
@@ -2311,8 +2362,10 @@ export function createTelegramPlugin(
             // whether Core can still edit it (Core keeps message refs in memory only). Core's
             // authoritative result (`✓ 已处理 …`, `⚠️ 处理失败 …` or an expiry notice) overwrites
             // this line when it can reach the message.
-            const label = findPressedButtonLabel(cq.message.reply_markup, cq.data) ?? "该操作";
-            await answer(`已提交：${label}`);
+            const label =
+              findPressedButtonLabel(cq.message.reply_markup, cq.data) ??
+              ctx.t("card.fallbackAction");
+            await answer(ctx.t("card.submitted", { label }));
             const originalText = "text" in cq.message ? cq.message.text : undefined;
             const terminalEdit =
               originalText === undefined
@@ -2326,7 +2379,10 @@ export function createTelegramPlugin(
                     cq.message.message_id,
                     buildTerminalCardText(
                       originalText,
-                      `✓ 已选择：${label} · ${formatClockHHmm(new Date(pressedAt))}`,
+                      ctx.t("card.selected", {
+                        label,
+                        time: formatClockHHmm(new Date(pressedAt)),
+                      }),
                     ),
                     { reply_markup: { inline_keyboard: [] } },
                   );
@@ -2377,14 +2433,14 @@ export function createTelegramPlugin(
           await initialTokenReady;
           const entry = getOrCreateBot();
           if (!entry) {
-            const msg = `尚未配置 ${slot.name} Bot Token`;
+            const msg = ctx.t("error.tokenNotConfigured", { name: slot.name });
             updateStatus({ state: "disconnected", error: msg });
             return { ok: false, message: msg };
           }
           try {
             const me = await entry.bot.api.getMe();
             if (disposed || resolveToken() !== entry.token) {
-              return { ok: false, message: "Bot 配置已变更" };
+              return { ok: false, message: ctx.t("error.configChanged") };
             }
             const account = recordBotInfo(me);
             await syncBotProfile(entry.bot, entry.key);
@@ -2392,11 +2448,11 @@ export function createTelegramPlugin(
             return {
               ok: true,
               account,
-              message: `已连接 ${slot.name} Bot：${account}`,
+              message: ctx.t("status.connectedBot", { name: slot.name, account }),
             };
           } catch (err) {
             if (disposed || resolveToken() !== entry.token) {
-              return { ok: false, message: "Bot 配置已变更" };
+              return { ok: false, message: ctx.t("error.configChanged") };
             }
             const msg = sanitizeTelegramError(err, entry.token);
             updateStatus({ state: "error", error: msg });
@@ -2404,7 +2460,7 @@ export function createTelegramPlugin(
           }
         };
 
-        const mutedError = () => `${slot.name} 已静音`;
+        const mutedError = () => ctx.t("error.muted", { name: slot.name });
 
         const sendChunkedText = async (
           entry: { readonly bot: Bot; readonly token: string },
@@ -2416,7 +2472,7 @@ export function createTelegramPlugin(
             readonly replyTo?: string;
             readonly replyMarkup?: TelegramInlineKeyboardMarkup;
           },
-        ): Promise<TelegramChannelSendResult> => {
+        ): Promise<TelegramChannelSendResult & { readonly empty?: true }> => {
           const chunks = buildTelegramOutboundChunks(
             text,
             format,
@@ -2425,7 +2481,12 @@ export function createTelegramPlugin(
             TELEGRAM_SAFE_CHUNK_SIZE,
           );
           if (chunks.length === 0) {
-            return { ok: false, target: chatId, error: "消息内容为空" };
+            return {
+              ok: false,
+              target: chatId,
+              error: ctx.t("error.emptyMessage"),
+              empty: true,
+            };
           }
           const replyId = opts.replyTo ? Number(opts.replyTo) : Number.NaN;
           const wantReply = Number.isInteger(replyId) && replyId > 0;
@@ -2528,14 +2589,18 @@ export function createTelegramPlugin(
           if (!chatId) {
             return {
               ok: false,
-              error: "缺少目标 Chat ID（请先绑定私聊或群聊）",
+              error: ctx.t("error.missingTargetBind"),
             };
           }
           const entry = getOrCreateBot();
           if (!entry) {
-            return { ok: false, target: chatId, error: `尚未配置 ${slot.name} Bot Token` };
+            return {
+              ok: false,
+              target: chatId,
+              error: ctx.t("error.tokenNotConfigured", { name: slot.name }),
+            };
           }
-          const result = await sendChunkedText(entry, chatId, message.text, message.format, {
+          const { empty, ...result } = await sendChunkedText(entry, chatId, message.text, message.format, {
             lane: message.lane ?? "secretary",
             replyTo: message.replyTo,
             replyMarkup: message.replyMarkup,
@@ -2550,7 +2615,7 @@ export function createTelegramPlugin(
             }
           } else if (
             result.error &&
-            result.error !== "消息内容为空" &&
+            !empty &&
             !disposed &&
             resolveToken() === entry.token
           ) {
@@ -2574,19 +2639,23 @@ export function createTelegramPlugin(
             };
           }
           if (!chatId) {
-            return { ok: false, error: "缺少目标 Chat ID" };
+            return { ok: false, error: ctx.t("error.missingTarget") };
           }
           const entry = getOrCreateBot();
           if (!entry) {
-            return { ok: false, target: chatId, error: `尚未配置 ${slot.name} Bot Token` };
+            return {
+              ok: false,
+              target: chatId,
+              error: ctx.t("error.tokenNotConfigured", { name: slot.name }),
+            };
           }
 
-          const keyboard = buildTelegramCardKeyboard(card);
+          const keyboard = buildTelegramCardKeyboard(card, (key, params) => ctx.t(key, params));
           const bodyLines = [card.title.trim()];
           if (card.body.trim()) bodyLines.push("", card.body.trim());
-          if (card.actions.length === 0) bodyLines.push("", "请在 Mira 中处理。");
+          if (card.actions.length === 0) bodyLines.push("", ctx.t("card.handleInMira"));
 
-          const result = await sendChunkedText(
+          const { empty: _empty, ...result } = await sendChunkedText(
             entry,
             chatId,
             bodyLines.join("\n"),
@@ -2618,7 +2687,7 @@ export function createTelegramPlugin(
           }
           const entry = getOrCreateBot();
           if (!entry) {
-            return { ok: false, error: `尚未配置 ${slot.name} Bot Token` };
+            return { ok: false, error: ctx.t("error.tokenNotConfigured", { name: slot.name }) };
           }
           const msgId = Number(messageRef);
           if (!Number.isInteger(msgId) || msgId <= 0) {
@@ -2626,9 +2695,11 @@ export function createTelegramPlugin(
           }
           const activeCard = options?.card;
           const html = activeCard
-            ? renderCardToTelegramHtml(activeCard)
+            ? renderCardToTelegramHtml(activeCard, (key, params) => ctx.t(key, params))
             : renderOutboundTextToTelegramHtml(updatedText);
-          const keyboard = activeCard ? buildTelegramCardKeyboard(activeCard) : undefined;
+          const keyboard = activeCard
+            ? buildTelegramCardKeyboard(activeCard, (key, params) => ctx.t(key, params))
+            : undefined;
           const replyMarkup =
             keyboard && keyboard.inline_keyboard.length > 0
               ? keyboard
@@ -2666,7 +2737,7 @@ export function createTelegramPlugin(
           }
           const chatId = target.trim();
           if (!chatId) {
-            return { ok: false, error: "缺少目标 Chat ID" };
+            return { ok: false, error: ctx.t("error.missingTarget") };
           }
           const msgId = Number(messageId);
           if (!Number.isInteger(msgId) || msgId <= 0) {
@@ -2674,7 +2745,7 @@ export function createTelegramPlugin(
           }
           const entry = getOrCreateBot();
           if (!entry) {
-            return { ok: false, error: `尚未配置 ${slot.name} Bot Token` };
+            return { ok: false, error: ctx.t("error.tokenNotConfigured", { name: slot.name }) };
           }
           const plainTrimmed = sliceByCodeUnitsSafe(
             (options?.format === "markdown"
@@ -2684,7 +2755,7 @@ export function createTelegramPlugin(
             TELEGRAM_MESSAGE_LIMIT,
           )[0];
           if (!plainTrimmed) {
-            return { ok: false, error: "消息内容为空" };
+            return { ok: false, error: ctx.t("error.emptyMessage") };
           }
           const renderedHtml = renderOutboundTextToTelegramHtml(text, options?.format);
           let useHtml = renderedHtml.length <= TELEGRAM_MESSAGE_LIMIT;
@@ -2692,7 +2763,10 @@ export function createTelegramPlugin(
 
           for (;;) {
             if (disposed || isMuted()) {
-              return { ok: false, error: isMuted() ? mutedError() : "插件已停用" };
+              return {
+                ok: false,
+                error: isMuted() ? mutedError() : ctx.t("error.pluginDisabled"),
+              };
             }
             try {
               await entry.bot.api.editMessageText(
@@ -2761,7 +2835,7 @@ export function createTelegramPlugin(
             };
           }
           if (!chatId) {
-            return { ok: false, error: "缺少目标 Chat ID" };
+            return { ok: false, error: ctx.t("error.missingTarget") };
           }
           const validated = validateOutboundImages(images);
           if (!validated.ok) {
@@ -2769,7 +2843,11 @@ export function createTelegramPlugin(
           }
           const entry = getOrCreateBot();
           if (!entry) {
-            return { ok: false, target: chatId, error: `尚未配置 ${slot.name} Bot Token` };
+            return {
+              ok: false,
+              target: chatId,
+              error: ctx.t("error.tokenNotConfigured", { name: slot.name }),
+            };
           }
 
           const lane = options?.lane ?? "secretary";
@@ -2955,7 +3033,12 @@ export function createTelegramPlugin(
         ): Promise<{ readonly ok: boolean; readonly error?: string }> => {
           await initialTokenReady;
           const entry = getOrCreateBot();
-          if (!entry) return { ok: false, error: `尚未配置 ${slot.name} Bot Token` };
+          if (!entry) {
+            return {
+              ok: false,
+              error: ctx.t("error.tokenNotConfigured", { name: slot.name }),
+            };
+          }
           const chatId = target.trim();
           // Forum groups: drop and recreate the lane topics, which removes their whole history.
           await forumTopics.reset(entry.bot.api, chatId);
@@ -2986,7 +3069,7 @@ export function createTelegramPlugin(
             return {
               ok: false,
               received: 0,
-              message: `尚未配置 ${slot.name} Bot Token`,
+              message: ctx.t("error.tokenNotConfigured", { name: slot.name }),
             };
           }
 
@@ -2997,7 +3080,7 @@ export function createTelegramPlugin(
               await entry.bot.init();
             }
             if (disposed || signal?.aborted || resolveToken() !== entry.token) {
-              return { ok: true, received: 0, message: "轮询已停止" };
+              return { ok: true, received: 0, message: ctx.t("poll.stopped") };
             }
             const account = recordBotInfo(entry.bot.botInfo);
             await syncBotProfile(entry.bot, entry.key);
@@ -3037,7 +3120,7 @@ export function createTelegramPlugin(
               await app.storage.set(slot.offsetKey, maxUpdateId);
             }
             if (disposed || signal?.aborted || resolveToken() !== entry.token) {
-              return { ok: true, received: 0, message: "轮询已停止" };
+              return { ok: true, received: 0, message: ctx.t("poll.stopped") };
             }
             if (updates.length > 0) {
               app.views.invalidate(TELEGRAM_PAGE_ID);
@@ -3050,12 +3133,12 @@ export function createTelegramPlugin(
               received: updates.length,
               message:
                 updates.length > 0
-                  ? `已处理 ${updates.length} 条 ${slot.name} 更新`
-                  : `暂无新的 ${slot.name} 消息`,
+                  ? ctx.t("poll.received", { count: updates.length, name: slot.name })
+                  : ctx.t("poll.empty", { name: slot.name }),
             };
           } catch (err) {
             if (disposed || signal?.aborted || resolveToken() !== entry.token) {
-              return { ok: true, received: 0, message: "轮询已停止" };
+              return { ok: true, received: 0, message: ctx.t("poll.stopped") };
             }
             const msg = sanitizeTelegramError(err, entry.token);
             updateStatus({ ...statusState, state: "error", error: msg });
@@ -3164,7 +3247,7 @@ export function createTelegramPlugin(
               stopPollingLoop();
               updateStatus({
                 state: "error",
-                error: duplicateTokenMessage(conflict.name, slot.name),
+                error: duplicateTokenMessage((key, params) => ctx.t(key, params), conflict.name, slot.name),
               });
               return;
             }
@@ -3238,7 +3321,7 @@ export function createTelegramPlugin(
           }
           const entry = getOrCreateBot();
           if (!entry) {
-            throw new Error(`尚未配置 ${slot.name} Bot Token`);
+            throw new Error(ctx.t("error.tokenNotConfigured", { name: slot.name }));
           }
 
           const combinedController = new AbortController();
@@ -3355,7 +3438,9 @@ export function createTelegramPlugin(
         const provider: TelegramChannelProvider = {
           id: slot.id,
           name: slot.name,
-          description: slot.description,
+          get description() {
+            return ctx.t(slot.descriptionKey);
+          },
           icon: "send",
           caps: {
             buttons: true,
@@ -3372,17 +3457,13 @@ export function createTelegramPlugin(
             },
           },
           setup(language: UiLanguage): ChannelSetupView {
-            const zh = language === "zh";
             return {
               configured: Boolean(resolveToken()),
               label: "Bot Token",
-              guide: slot.isPrimary
-                ? zh
-                  ? "在 Telegram 向 @BotFather 发送 /newbot 创建机器人，将获得的 Bot Token 粘贴到下方（仅存入系统钥匙串，保存后自动开启消息接收）。"
-                  : "Send /newbot to @BotFather in Telegram, then paste the Bot Token below. It is stored only in your system keychain and polling starts automatically."
-                : zh
-                  ? "为「Telegram 2」创建另一个独立的机器人：在 Telegram 向 @BotFather 发送 /newbot，将新的 Bot Token 粘贴到下方（须与 Telegram 使用不同机器人，仅存入系统钥匙串，保存后自动开启消息接收）。"
-                  : "Create a separate bot for Telegram 2 by sending /newbot to @BotFather, then paste its Bot Token below. Must be a different bot than Telegram; stored only in your system keychain and polling starts automatically.",
+              guide: lookupTelegramMessage(
+                language,
+                slot.isPrimary ? "setup.guide.primary" : "setup.guide.secondary",
+              ),
               placeholder: "123456789:ABCdefGHIjklMNOpqrSTUvwxYZ",
               saveCommand: `${slot.commandDomain}.setToken`,
               clearCommand: `${slot.commandDomain}.clearToken`,
@@ -3414,7 +3495,7 @@ export function createTelegramPlugin(
           },
           async listTargets() {
             const { peerId, chatType } = await resolveBinding();
-            const label = chatType === "group" ? "已绑定群聊" : "已绑定私聊";
+            const label = ctx.t(chatType === "group" ? "target.group" : "target.private");
             return peerId ? [{ id: peerId, name: `${label} (${peerId})` }] : [];
           },
         };
@@ -3426,7 +3507,9 @@ export function createTelegramPlugin(
             slot: UI_PAGE_CONTRIBUTION_POINT,
             scope: "global",
             title: "Telegram",
-            description: "发送 Telegram 消息并查看通道动态",
+            get description() {
+              return ctx.t("page.description");
+            },
             icon: "send",
             order: 30,
             async render() {
@@ -3441,30 +3524,31 @@ export function createTelegramPlugin(
                 blocks.push({
                   type: "notice",
                   tone: "warning",
-                  title: "尚未配置 Telegram Bot Token",
-                  message:
-                    "请在「设置 → 远程访问与设备」配置从 @BotFather 获取的 Bot Token 并生成绑定码，绑定本人私聊或群聊（或运行 mira telegram setToken --key-stdin）。",
+                  title: ctx.t("page.notice.noTokenTitle"),
+                  message: ctx.t("page.notice.noTokenMessage"),
                 });
               }
 
               blocks.push({
                 type: "key-value",
-                title: "通道状态",
+                title: ctx.t("page.status.title"),
                 entries: [
                   {
-                    label: "连接状态",
+                    label: ctx.t("page.status.connectionLabel"),
                     value:
                       statusState.state === "connected"
-                        ? "已就绪"
+                        ? ctx.t("page.status.connected")
                         : statusState.state === "error"
-                          ? `异常：${statusState.error ?? "未知错误"}`
-                          : "未配置",
+                          ? ctx.t("page.status.error", {
+                              error: statusState.error ?? ctx.t("error.unknown"),
+                            })
+                          : ctx.t("page.status.disconnected"),
                   },
                   {
-                    label: "Bot 账号",
+                    label: ctx.t("page.status.accountLabel"),
                     value:
                       statusState.account ??
-                      (hasToken ? "点击「测试连接」验证" : "未连接"),
+                      ctx.t(hasToken ? "page.status.unverified" : "page.status.notConnected"),
                     mono: true,
                   },
                 ],
@@ -3482,22 +3566,28 @@ export function createTelegramPlugin(
               if (showSecondary && secondary && secondaryStatus) {
                 blocks.push({
                   type: "key-value",
-                  title: `${secondary.slot.name} 通道状态`,
+                  title: ctx.t("page.status.secondaryTitle", { name: secondary.slot.name }),
                   entries: [
                     {
-                      label: "连接状态",
+                      label: ctx.t("page.status.connectionLabel"),
                       value:
                         secondaryStatus.state === "connected"
-                          ? "已就绪"
+                          ? ctx.t("page.status.connected")
                           : secondaryStatus.state === "error"
-                            ? `异常：${secondaryStatus.error ?? "未知错误"}`
-                            : "未配置",
+                            ? ctx.t("page.status.error", {
+                                error: secondaryStatus.error ?? ctx.t("error.unknown"),
+                              })
+                            : ctx.t("page.status.disconnected"),
                     },
                     {
-                      label: "Bot 账号",
+                      label: ctx.t("page.status.accountLabel"),
                       value:
                         secondaryStatus.account ??
-                        (secondaryHasToken ? "点击「测试连接」验证" : "未连接"),
+                        ctx.t(
+                          secondaryHasToken
+                            ? "page.status.unverified"
+                            : "page.status.notConnected",
+                        ),
                       mono: true,
                     },
                   ],
@@ -3506,8 +3596,8 @@ export function createTelegramPlugin(
 
               blocks.push({
                 type: "list",
-                title: "最近消息记录",
-                emptyMessage: "暂无收发记录",
+                title: ctx.t("page.messages.title"),
+                emptyMessage: ctx.t("page.messages.empty"),
                 items: recent
                   .slice()
                   .reverse()
@@ -3516,11 +3606,18 @@ export function createTelegramPlugin(
                     title: m.text,
                     subtitle:
                       m.direction === "inbound"
-                        ? `来自 ${m.senderName ?? "Telegram"} · Chat ${m.target}`
-                        : `发送至 Chat ${m.target}`,
+                        ? ctx.t("page.messages.from", {
+                            sender: m.senderName ?? "Telegram",
+                            target: m.target,
+                          })
+                        : ctx.t("page.messages.to", { target: m.target }),
                     badges: [
                       {
-                        label: m.direction === "inbound" ? "收到" : "发出",
+                        label: ctx.t(
+                          m.direction === "inbound"
+                            ? "page.messages.inbound"
+                            : "page.messages.outbound",
+                        ),
                         tone: m.direction === "inbound" ? "brand" : "success",
                       },
                     ],
@@ -3535,8 +3632,8 @@ export function createTelegramPlugin(
                 });
                 blocks.push({
                   type: "list",
-                  title: `${secondary.slot.name} 最近消息记录`,
-                  emptyMessage: "暂无收发记录",
+                  title: ctx.t("page.messages.secondaryTitle", { name: secondary.slot.name }),
+                  emptyMessage: ctx.t("page.messages.empty"),
                   items: secondaryRecent
                     .slice()
                     .reverse()
@@ -3545,11 +3642,18 @@ export function createTelegramPlugin(
                       title: m.text,
                       subtitle:
                         m.direction === "inbound"
-                          ? `来自 ${m.senderName ?? secondary.slot.name} · Chat ${m.target}`
-                          : `发送至 Chat ${m.target}`,
+                          ? ctx.t("page.messages.from", {
+                              sender: m.senderName ?? secondary.slot.name,
+                              target: m.target,
+                            })
+                          : ctx.t("page.messages.to", { target: m.target }),
                       badges: [
                         {
-                          label: m.direction === "inbound" ? "收到" : "发出",
+                          label: ctx.t(
+                            m.direction === "inbound"
+                              ? "page.messages.inbound"
+                              : "page.messages.outbound",
+                          ),
                           tone: m.direction === "inbound" ? "brand" : "success",
                         },
                       ],
@@ -3561,19 +3665,19 @@ export function createTelegramPlugin(
               return {
                 title: "Telegram",
                 subtitle: statusState.account
-                  ? `Bot ${statusState.account} · 消息与远程控制通道`
-                  : "Telegram Bot 消息与远程控制通道",
+                  ? ctx.t("page.subtitle.connected", { account: statusState.account })
+                  : ctx.t("page.subtitle.default"),
                 headerActions: [
                   {
                     id: "test-connection",
-                    label: "测试连接",
+                    label: ctx.t("page.action.testConnection"),
                     icon: "globe",
                     variant: "default",
                     disabled: !hasToken,
                   },
                   {
                     id: "poll-now",
-                    label: "拉取消息",
+                    label: ctx.t("page.action.pollNow"),
                     icon: "refresh-cw",
                     variant: "default",
                     disabled: !hasToken,
@@ -3582,13 +3686,17 @@ export function createTelegramPlugin(
                     ? [
                         {
                           id: "test-connection-2",
-                          label: `测试 ${secondary!.slot.name}`,
+                          label: ctx.t("page.action.testSecondary", {
+                            name: secondary!.slot.name,
+                          }),
                           icon: "globe",
                           variant: "default" as const,
                         },
                         {
                           id: "poll-now-2",
-                          label: `拉取 ${secondary!.slot.name}`,
+                          label: ctx.t("page.action.pollSecondary", {
+                            name: secondary!.slot.name,
+                          }),
                           icon: "refresh-cw",
                           variant: "default" as const,
                         },
@@ -3596,7 +3704,7 @@ export function createTelegramPlugin(
                     : []),
                   {
                     id: "open-settings",
-                    label: "设置",
+                    label: ctx.t("page.action.settings"),
                     icon: "settings",
                     variant: "ghost",
                   },
@@ -3631,7 +3739,11 @@ export function createTelegramPlugin(
               if (actionId === "test-connection-2" || actionId === "poll-now-2") {
                 const secondary = runtimes.find((r) => !r.slot.isPrimary);
                 if (!secondary) {
-                  return { ok: false, message: "未找到第二个 Telegram 渠道", tone: "warning" };
+                  return {
+                    ok: false,
+                    message: ctx.t("page.action.secondaryNotFound"),
+                    tone: "warning",
+                  };
                 }
                 const res =
                   actionId === "test-connection-2"
@@ -3646,7 +3758,11 @@ export function createTelegramPlugin(
               if (actionId === "send") {
                 const text = String(payload.text ?? "").trim();
                 if (!text) {
-                  return { ok: false, message: "请输入消息内容", tone: "warning" };
+                  return {
+                    ok: false,
+                    message: ctx.t("page.action.enterMessage"),
+                    tone: "warning",
+                  };
                 }
                 const target =
                   typeof payload.target === "string" &&
@@ -3660,14 +3776,14 @@ export function createTelegramPlugin(
                 return {
                   ok: res.ok,
                   message: res.ok
-                    ? "消息已发送至 Telegram"
-                    : (res.error ?? "发送失败"),
+                    ? ctx.t("page.action.sent")
+                    : (res.error ?? ctx.t("page.action.sendFailed")),
                   tone: res.ok ? "success" : "danger",
                 };
               }
               return {
                 ok: false,
-                message: `未知操作：${actionId}`,
+                message: ctx.t("page.action.unknown", { actionId }),
                 tone: "warning",
               };
             },
@@ -3726,7 +3842,11 @@ export function createTelegramPlugin(
             if (preConflict) {
               return {
                 ok: false,
-                message: duplicateTokenMessage(preConflict.name, slot.name),
+                message: duplicateTokenMessage(
+                  (key, params) => ctx.t(key, params),
+                  preConflict.name,
+                  slot.name,
+                ),
               };
             }
             const apiRoot = normalizeBaseUrl(ctx.config.apiBaseUrl);
@@ -3752,7 +3872,11 @@ export function createTelegramPlugin(
             if (conflict) {
               return {
                 ok: false,
-                message: duplicateTokenMessage(conflict.name, slot.name),
+                message: duplicateTokenMessage(
+                  (key, params) => ctx.t(key, params),
+                  conflict.name,
+                  slot.name,
+                ),
               };
             }
             const prevToken = cachedSecretToken;
@@ -3795,7 +3919,7 @@ export function createTelegramPlugin(
             return {
               ok: true,
               account,
-              message: `已连接 ${slot.name} Bot：${account}`,
+              message: ctx.t("status.connectedBot", { name: slot.name, account }),
             };
           },
         };
@@ -3929,7 +4053,11 @@ export function createTelegramPlugin(
                     stopPollingLoop();
                     updateStatus({
                       state: "error",
-                      error: duplicateTokenMessage(conflict.name, slot.name),
+                      error: duplicateTokenMessage(
+                        (key, params) => ctx.t(key, params),
+                        conflict.name,
+                        slot.name,
+                      ),
                     });
                     return;
                   }

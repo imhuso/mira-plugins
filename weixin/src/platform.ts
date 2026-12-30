@@ -1,4 +1,5 @@
 // WeixinPlatform: one getupdates long-poll loop, context-token replies, CDN media. Bot identity only.
+import en from "../locales/en.json";
 import { createHash } from "node:crypto";
 import {
   existsSync,
@@ -53,12 +54,27 @@ import {
   sleep,
 } from "./types.ts";
 
+export type PlatformTranslate = (
+  key: string,
+  params?: Readonly<Record<string, string | number>>,
+) => string;
+
+const defaultPlatformT: PlatformTranslate = (key, params) => {
+  const template = (en.messages as Readonly<Record<string, string>>)[key] ?? key;
+  if (!params) return template;
+  return template.replace(/\{\{(\w+)\}\}/g, (match, name: string) => {
+    const value = params[name];
+    return value === undefined ? match : String(value);
+  });
+};
+
 export interface WeixinPlatformContext {
   readonly accountDir: string;
   readonly mode: RunMode;
   readonly ids: IdMap;
   readonly log?: Logger;
   readonly credentials?: Credentials;
+  readonly t?: PlatformTranslate;
 }
 
 export interface ContextEntry {
@@ -73,7 +89,6 @@ export interface PlatformDeps {
 }
 
 const CACHE_LIMIT = 5000;
-const VOICE_NO_TEXT = "这条语音没能转成文字，麻烦再发一次或者打字";
 /** Conservative proactive context_token validity window (24 hours in seconds). */
 export const CONTEXT_TOKEN_MAX_AGE_SECONDS = 24 * 3600;
 
@@ -97,9 +112,9 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function title(peer: string): string {
+function title(peer: string, t: PlatformTranslate): string {
   const local = peer.split("@")[0] || peer;
-  return `微信用户 ${local.slice(-6)}`;
+  return t("chat.userTitle", { suffix: local.slice(-6) });
 }
 
 export class WeixinPlatform {
@@ -149,6 +164,10 @@ export class WeixinPlatform {
     return this.deps.now?.() ?? Date.now();
   }
 
+  private get t(): PlatformTranslate {
+    return this.context?.t ?? defaultPlatformT;
+  }
+
   private get log(): Logger | undefined {
     return this.context?.log;
   }
@@ -196,24 +215,24 @@ export class WeixinPlatform {
 
   canPushToPeer(peerId: string): { readonly ok: boolean; readonly hint?: string } {
     if (this.isReauthRequired()) {
-      return { ok: false, hint: "微信会话已过期，请重新扫码登录" };
+      return { ok: false, hint: this.t("status.sessionExpired") };
     }
     this.load();
     const entry = this.contexts[peerId];
     if (!entry?.contextToken) {
-      return { ok: false, hint: "在微信里给机器人发一句话以恢复推送" };
+      return { ok: false, hint: this.t("push.sendMessageToResume") };
     }
     if (entry.lastTs !== null) {
       const nowSec = Math.floor(this.now() / 1000);
       if (nowSec - entry.lastTs > CONTEXT_TOKEN_MAX_AGE_SECONDS) {
-        return { ok: false, hint: "在微信里给机器人发一句话以恢复推送" };
+        return { ok: false, hint: this.t("push.sendMessageToResume") };
       }
     }
     return { ok: true };
   }
 
   private file(name: string): string {
-    if (!this.context) throw new PlatformError("other", "缺少微信账号目录");
+    if (!this.context) throw new PlatformError("other", "Missing WeChat account directory");
     mkdirSync(this.context.accountDir, { recursive: true, mode: 0o700 });
     return join(this.context.accountDir, name);
   }
@@ -236,18 +255,18 @@ export class WeixinPlatform {
   }
 
   private ensure(): WeixinClient {
-    if (this.closed) throw new PlatformError("other", "微信适配器已关闭");
+    if (this.closed) throw new PlatformError("other", "WeChat adapter is closed");
     if (this.client) return this.client;
-    if (!this.context) throw new PlatformError("other", "缺少微信账号目录");
+    if (!this.context) throw new PlatformError("other", "Missing WeChat account directory");
     if (this.now() < this.blockedUntil) {
-      throw new PlatformError("auth-invalid", "微信会话已过期，请重新扫码登录");
+      throw new PlatformError("auth-invalid", this.t("status.sessionExpired"));
     }
     this.credentials ??=
       this.context.credentials ??
       readCredentials(this.context.accountDir) ??
       undefined;
     if (!this.credentials) {
-      throw new PlatformError("auth-invalid", "尚未登录微信 Bot");
+      throw new PlatformError("auth-invalid", this.t("error.notLoggedIn"));
     }
     this.load();
     this.selfId = this.context.ids.toInt("bot", this.credentials.botId);
@@ -269,7 +288,7 @@ export class WeixinPlatform {
     const credentials = this.credentials!;
     return {
       id: this.selfId,
-      name: "微信 Bot",
+      name: this.t("chat.botName"),
       username: credentials.botId,
       phone: "",
     };
@@ -301,7 +320,7 @@ export class WeixinPlatform {
               this.handle(raw);
               this.markInbox(raw.seq, "done");
             } catch (error) {
-              this.log?.error?.("微信消息映射失败", {
+              this.log?.error?.("Failed to map WeChat message", {
                 error: errorText(error),
                 seq: raw.seq,
               });
@@ -327,7 +346,7 @@ export class WeixinPlatform {
           return;
         }
         this.setState("connecting");
-        this.log?.warn?.("微信长轮询失败，退避重试", {
+        this.log?.warn?.("WeChat long poll failed; backing off", {
           error: errorText(error),
           backoffMs: backoff,
         });
@@ -357,6 +376,8 @@ export class WeixinPlatform {
       selfId: this.selfId,
       sent: this.sent,
       now: this.now(),
+      botName: this.t("chat.botName"),
+      peerName: this.t("chat.peerName"),
     });
     const message = mapped.message;
     const peer = (message.out ? raw.to_user_id : raw.from_user_id) ?? "";
@@ -364,16 +385,16 @@ export class WeixinPlatform {
       const old = this.contexts[peer];
       this.contexts[peer] = {
         contextToken: raw.context_token || old?.contextToken || "",
-        title: old?.title ?? title(peer),
+        title: old?.title ?? title(peer, this.t),
         lastTs: Math.max(old?.lastTs ?? 0, message.ts) || null,
       };
     }
     if (!message.out && message.kind === "voice" && !message.text) {
       if (this.mode !== "readonly") {
-        void this.sendText(message.chatId, VOICE_NO_TEXT, {
+        void this.sendText(message.chatId, this.t("message.voiceNoText"), {
           signal: this.abort.signal,
         }).catch((error) =>
-          this.log?.warn?.("微信语音无转写提示发送失败", {
+          this.log?.warn?.("Failed to send WeChat voice fallback hint", {
             error: errorText(error),
           }),
         );
@@ -430,7 +451,7 @@ export class WeixinPlatform {
     writeJson(this.file("contexts.json"), this.contexts);
     this.blockedUntil = this.now() + 3_600_000;
     this.setState("error");
-    this.log?.error?.("微信会话已过期，需要重新扫码登录");
+    this.log?.error?.("WeChat session expired; QR code re-login required");
   }
 
   async syncDialogs(): Promise<number> {
@@ -476,7 +497,7 @@ export class WeixinPlatform {
     if (!raw) {
       throw new PlatformError(
         "forbidden",
-        "微信没有这个会话的 context_token，无法主动发消息",
+        this.t("error.noContextToken"),
       );
     }
     return raw;
@@ -487,7 +508,7 @@ export class WeixinPlatform {
     if (!entry?.contextToken) {
       throw new PlatformError(
         "forbidden",
-        "微信会话缺少 context_token，无法主动发消息",
+        this.t("error.noContextToken"),
       );
     }
     if (entry.lastTs !== null) {
@@ -495,7 +516,7 @@ export class WeixinPlatform {
       if (nowSec - entry.lastTs > CONTEXT_TOKEN_MAX_AGE_SECONDS) {
         throw new PlatformError(
           "forbidden",
-          "微信会话 context_token 已超过活跃窗口，无法主动发消息",
+          this.t("error.contextTokenExpired"),
         );
       }
     }
@@ -513,7 +534,7 @@ export class WeixinPlatform {
       id,
       ts: Math.floor(this.now() / 1000),
       out: true,
-      sender: "微信 Bot",
+      sender: this.t("chat.botName"),
       senderId: this.selfId,
       kind,
       text,
@@ -568,7 +589,7 @@ export class WeixinPlatform {
     text: string,
     signal: AbortSignal = new AbortController().signal,
   ): Promise<PlatformMessage> {
-    if (!this.context) throw new PlatformError("other", "缺少微信上下文");
+    if (!this.context) throw new PlatformError("other", "Missing WeChat context");
     const cid = this.context.ids.toInt("user", peerId);
     return this.sendText(cid, text, { signal });
   }
@@ -582,7 +603,7 @@ export class WeixinPlatform {
     const peer = this.peer(cid);
     const contextToken = this.token(peer);
     const chunks = splitText(text);
-    if (!chunks.length) throw new PlatformError("other", "微信消息为空");
+    if (!chunks.length) throw new PlatformError("other", this.t("error.emptyMessage"));
     let last: PlatformMessage | undefined;
     for (const chunk of chunks) {
       options.signal.throwIfAborted();
@@ -608,7 +629,7 @@ export class WeixinPlatform {
     _ref: string,
     _o: { signal: AbortSignal },
   ): Promise<PlatformMessage> {
-    throw new PlatformError("forbidden", "微信 Bot 不支持发送表情");
+    throw new PlatformError("forbidden", this.t("error.stickersUnsupported"));
   }
 
   async sendPhoto(
@@ -640,10 +661,10 @@ export class WeixinPlatform {
       { signal: options.signal },
     );
     if (!upload.upload_param) {
-      throw new PlatformError("other", "getuploadurl 没有返回 upload_param");
+      throw new PlatformError("other", "getuploadurl did not return upload_param");
     }
     const key = decodeAesKey(aeskey);
-    if (!key) throw new PlatformError("other", "微信上传 AES key 无效");
+    if (!key) throw new PlatformError("other", "Invalid WeChat upload AES key");
     const ciphertext = encryptEcb(file.bytes, key);
     const encryptedParam = await uploadMedia({
       fetch: client.fetchImpl,
@@ -701,10 +722,10 @@ export class WeixinPlatform {
       { signal: options.signal },
     );
     if (!upload.upload_param) {
-      throw new PlatformError("other", "getuploadurl 没有返回 upload_param");
+      throw new PlatformError("other", "getuploadurl did not return upload_param");
     }
     const key = decodeAesKey(aeskey);
-    if (!key) throw new PlatformError("other", "微信上传 AES key 无效");
+    if (!key) throw new PlatformError("other", "Invalid WeChat upload AES key");
     const ciphertext = encryptEcb(file.bytes, key);
     const encryptedParam = await uploadMedia({
       fetch: client.fetchImpl,
@@ -734,11 +755,11 @@ export class WeixinPlatform {
     _emoji: string | null,
     _o: { signal: AbortSignal },
   ): Promise<void> {
-    throw new PlatformError("forbidden", "微信 Bot 不支持表情回应");
+    throw new PlatformError("forbidden", this.t("error.reactionsUnsupported"));
   }
 
   async markRead(_cid: number, _o: { signal: AbortSignal }): Promise<void> {
-    throw new PlatformError("forbidden", "微信不提供已读接口");
+    throw new PlatformError("forbidden", this.t("error.readReceiptsUnsupported"));
   }
 
   async pulseTyping(peerId: string): Promise<void> {
@@ -791,7 +812,7 @@ export class WeixinPlatform {
         await loop;
       } catch (error) {
         if (!(error instanceof AbortError)) {
-          this.log?.warn?.("微信输入状态刷新失败", {
+          this.log?.warn?.("WeChat typing indicator refresh failed", {
             error: errorText(error),
           });
         }
@@ -817,7 +838,7 @@ export class WeixinPlatform {
       { signal },
     );
     if (!result.typing_ticket) {
-      throw new PlatformError("other", "getconfig 没有返回 typing_ticket");
+      throw new PlatformError("other", "getconfig did not return typing_ticket");
     }
     this.tickets.set(peer, {
       ticket: result.typing_ticket,
@@ -827,7 +848,7 @@ export class WeixinPlatform {
   }
 
   async edit(_cid: number, _mid: number, _text: string): Promise<void> {
-    throw new PlatformError("forbidden", "微信 Bot 不支持编辑消息");
+    throw new PlatformError("forbidden", this.t("error.editUnsupported"));
   }
 
   async logOut(): Promise<void> {
@@ -845,7 +866,7 @@ export class WeixinPlatform {
   }
 
   async readers(_cid: number, _mid: number): Promise<ReadInfo> {
-    return { why: "微信不提供已读" };
+    return { why: this.t("status.noReadReceipts") };
   }
 
   async media(cid: number, mid: number, _kind: string): Promise<Bytes | null> {

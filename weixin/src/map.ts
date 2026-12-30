@@ -1,4 +1,5 @@
 // WeixinMessage -> PlatformMessage. No history/quote/edit semantics: private chats only.
+import en from "../locales/en.json";
 import type { CdnMedia, MessageItem, WeixinMessage } from "./client.ts";
 import type { IdMap, PlatformMessage } from "./types.ts";
 
@@ -54,6 +55,8 @@ export function mapMessage(input: {
   selfId: number;
   sent: ReadonlyMap<string, number>;
   now?: number;
+  botName?: string;
+  peerName?: string;
 }): MappedMessage {
   const { raw, ids, selfId, sent } = input;
   const out = raw.message_type === 2;
@@ -88,7 +91,9 @@ export function mapMessage(input: {
       id,
       ts,
       out,
-      sender: out ? "微信 Bot" : "对方",
+      sender: out
+        ? (input.botName ?? en.messages["chat.botName"])
+        : (input.peerName ?? en.messages["chat.peerName"]),
       senderId: out ? selfId : chatId,
       kind,
       text,

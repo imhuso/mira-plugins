@@ -1,0 +1,19 @@
+{
+  "name": "CC Switch 导入",
+  "description": "从本机 CC Switch 导入模型服务，并在刷新时同步地址、密钥与模型。",
+  "messages": {
+    "page.action.reload": "重新读取",
+    "page.subtitle": "从本机导入模型服务",
+    "page.error.readFailed": "无法读取 CC Switch 的配置，请确认它能正常打开后重试。",
+    "page.empty.noServicesTitle": "没有可导入的服务",
+    "page.empty.notFoundTitle": "没有找到 CC Switch",
+    "page.empty.noServicesDesc": "请先在 CC Switch 中添加服务。",
+    "page.empty.notFoundDesc": "请先在运行 Mira 的电脑上安装并配置 CC Switch。",
+    "page.action.importAll": "导入全部",
+    "page.badge.imported": "已导入",
+    "page.badge.noKey": "没有密钥",
+    "page.action.import": "导入",
+    "page.result.partial": "已导入 {{done}} 个，{{failed}} 个未能导入，请检查该服务的地址和密钥。",
+    "page.result.success": "已导入 {{done}} 个服务"
+  }
+}

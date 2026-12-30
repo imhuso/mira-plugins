@@ -276,4 +276,27 @@ describe("@mira/plugin-memory-hindsight", () => {
 
     await kernel.dispose();
   });
+
+  it("exposes English defaults and resolves provider description via ctx.t", async () => {
+    let language = "en";
+    const kernel = createKernel({ language: () => language });
+    const manifest = createMemoryHindsightPlugin();
+    expect(manifest.name).toBe("Hindsight Memory");
+    expect(manifest.locales?.["zh-CN"]?.name).toBe("Hindsight 记忆");
+    expect(manifest.locales?.en?.settings?.apiUrl?.label).toBe("Server URL");
+    expect(manifest.locales?.["zh-CN"]?.settings?.apiUrl?.label).toBe("服务地址");
+
+    kernel.register(manifest);
+    kernel.setPluginEnabled("memory-hindsight", true);
+    await kernel.reconcile();
+
+    const provider = kernel.contributions.getAll<MemoryProvider>(
+      MEMORY_PROVIDER_EXTENSION_POINT,
+    )[0]!;
+    expect(provider.description).toBe(manifest.locales?.en?.messages?.["provider.description"]);
+    language = "zh-CN";
+    expect(provider.description).toBe(manifest.locales?.["zh-CN"]?.messages?.["provider.description"]);
+
+    await kernel.dispose();
+  });
 });

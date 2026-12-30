@@ -1,8 +1,17 @@
+import en from "../locales/en.json";
 import {
   CHANNEL_LANES,
   type ChannelLane,
   type ChannelTopicsView,
 } from "@mira/ui-api";
+
+export type TranslateFn = (
+  key: string,
+  params?: Readonly<Record<string, string | number>>,
+) => string;
+
+const defaultTranslate: TranslateFn = (key) =>
+  (en.messages as Readonly<Record<string, string>>)[key] ?? key;
 
 /** Plugin storage key: `{ [chatId]: { [lane]: message_thread_id } }`. */
 export const FORUM_TOPICS_STORAGE_KEY = "forum_topics_v1";
@@ -24,8 +33,7 @@ export const LANE_TOPIC_ICONS: Readonly<Record<ChannelLane, { readonly emoji: st
   activity: { emoji: "📰", color: 0x8eee98 },
 };
 
-export const TOPICS_NO_RIGHTS_HINT =
-  "机器人没有管理话题的权限，消息会发到群的主话题。请在群管理员设置里给机器人开启「管理话题」，再重建话题。";
+export const TOPICS_NO_RIGHTS_HINT: string = en.messages["topics.noRightsHint"];
 
 /** Bot API errors meaning the stored topic no longer exists and may be recreated. */
 const THREAD_MISSING_PATTERN = /message thread not found|thread not found|TOPIC_DELETED|TOPIC_ID_INVALID/i;
@@ -76,7 +84,7 @@ export class ForumTopicRouter {
   /** Chats checked with `getChat` this process: `true` = forum supergroup. */
   private readonly forumChats = new Map<string, boolean>();
   private readonly ensuring = new Map<string, Promise<void>>();
-  private hint: string | undefined;
+  private noRights = false;
   /** Lane → `custom_emoji_id` of its topic icon; fetched once per process. */
   private iconIds: Promise<Partial<Record<ChannelLane, string>>> | undefined;
 
@@ -84,6 +92,7 @@ export class ForumTopicRouter {
     private readonly storage: ForumTopicStorage,
     private readonly onHintChange: (hint: string | undefined) => void,
     private readonly storageKey: string = FORUM_TOPICS_STORAGE_KEY,
+    private readonly t: TranslateFn = defaultTranslate,
   ) {}
 
   /** Stored thread for `lane`; never creates topics on its own. `undefined` = main conversation. */
@@ -112,6 +121,7 @@ export class ForumTopicRouter {
   async view(chatId: string): Promise<ChannelTopicsView> {
     const lanes = (await this.load())[chatId] ?? {};
     const mapped = CHANNEL_LANES.some((lane) => lanes[lane] !== undefined);
+    const hint = this.noRights ? this.t("topics.noRightsHint") : undefined;
     return {
       mode: mapped ? "topics" : "single",
       lanes: CHANNEL_LANES.map((lane) => ({
@@ -119,7 +129,7 @@ export class ForumTopicRouter {
         name: LANE_TOPIC_NAMES[lane],
         ...(lanes[lane] !== undefined ? { threadId: String(lanes[lane]) } : {}),
       })),
-      ...(this.hint ? { hint: this.hint } : {}),
+      ...(hint ? { hint } : {}),
     };
   }
 
@@ -183,7 +193,7 @@ export class ForumTopicRouter {
         delete store[chatId];
         await this.storage.set(this.storageKey, store);
       }
-      this.setHint(undefined);
+      this.setNoRights(false);
       return;
     }
     await this.createMissing(api, chatId);
@@ -216,7 +226,7 @@ export class ForumTopicRouter {
     const store = await this.load();
     const lanes = (store[chatId] ??= {});
     if (CHANNEL_LANES.every((lane) => lanes[lane] !== undefined)) {
-      this.setHint(undefined);
+      this.setNoRights(false);
       return;
     }
     const iconIds = await this.resolveIconIds(api);
@@ -239,7 +249,7 @@ export class ForumTopicRouter {
       }
     }
     if (created) await this.storage.set(this.storageKey, store);
-    this.setHint(failed ? TOPICS_NO_RIGHTS_HINT : undefined);
+    this.setNoRights(failed);
   }
 
   /**
@@ -272,10 +282,10 @@ export class ForumTopicRouter {
     await this.createMissing(api, chatId);
   }
 
-  private setHint(next: string | undefined): void {
-    if (this.hint === next) return;
-    this.hint = next;
-    this.onHintChange(next);
+  private setNoRights(next: boolean): void {
+    if (this.noRights === next) return;
+    this.noRights = next;
+    this.onHintChange(next ? this.t("topics.noRightsHint") : undefined);
   }
 
   private async load(): Promise<TopicStore> {

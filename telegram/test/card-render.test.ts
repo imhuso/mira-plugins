@@ -15,7 +15,7 @@ describe("Telegram action card rendering", () => {
       deepLink: "mira://page/core.unattended.ledger?item=B1&tab=blockers",
     });
     expect(html).not.toContain("mira://");
-    expect(html).not.toContain("请在 Mira 中处理");
+    expect(html).not.toContain("Handle this in Mira");
     expect(html).toContain("ID 01020304");
   });
 
@@ -28,7 +28,7 @@ describe("Telegram action card rendering", () => {
       deepLink: "mira-dev://session/s-123",
     });
     expect(html).not.toContain("mira-dev://");
-    expect(html.trimEnd().endsWith("请在 Mira 中处理。")).toBe(true);
+    expect(html.trimEnd().endsWith("Handle this in Mira.")).toBe(true);
   });
 });
 

@@ -1,0 +1,13 @@
+{
+  "name": "Hindsight 记忆",
+  "description": "可选长期记忆后端：连接本机或远端 Hindsight 服务，支持按项目分库、语义召回、反思与长期心智模型。",
+  "settings": {
+    "apiUrl": {
+      "label": "服务地址",
+      "description": "Hindsight HTTP API 基础地址（优先使用 Mira 的 memory.hindsight.apiUrl 配置）。"
+    }
+  },
+  "messages": {
+    "provider.description": "连接本机或远端 Hindsight 服务（默认 http://localhost:8888），支持按项目分库、语义召回、反思与心智模型。"
+  }
+}

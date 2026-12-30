@@ -1,0 +1,19 @@
+{
+  "name": "CC Switch Import",
+  "description": "Import model services from CC Switch on this computer and sync their URL, key, and models on refresh.",
+  "messages": {
+    "page.action.reload": "Reload",
+    "page.subtitle": "Import model services from this computer",
+    "page.error.readFailed": "CC Switch settings could not be read. Check that it opens normally, then try again.",
+    "page.empty.noServicesTitle": "Nothing to import",
+    "page.empty.notFoundTitle": "CC Switch was not found",
+    "page.empty.noServicesDesc": "Add a service in CC Switch first.",
+    "page.empty.notFoundDesc": "Install and set up CC Switch on the computer that runs Mira.",
+    "page.action.importAll": "Import all",
+    "page.badge.imported": "Imported",
+    "page.badge.noKey": "No key",
+    "page.action.import": "Import",
+    "page.result.partial": "Imported {{done}}; {{failed}} could not be imported. Check their address and key.",
+    "page.result.success": "Imported {{done}} service(s)"
+  }
+}

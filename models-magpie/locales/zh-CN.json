@@ -1,0 +1,30 @@
+{
+  "name": "Magpie 模型网关",
+  "description": "自动探测本机 Magpie 网关，聚合多上游直连与路由组模型并按模型家族自动匹配最佳协议。",
+  "settings": {
+    "baseUrl": {
+      "label": "网关地址",
+      "description": "Magpie 网关基础地址（例如 http://127.0.0.1:3425/v1），留空时自动探测本机 127.0.0.1。"
+    },
+    "secretId": {
+      "label": "密钥 ID",
+      "description": "网关密钥在系统钥匙串中的 ID（运行 magpie gateway-key add mira 获取）。"
+    },
+    "apiOverride": {
+      "label": "协议覆盖",
+      "description": "可选：为所有模型强制指定协议（留空则按模型自动选择）。"
+    }
+  },
+  "messages": {
+    "status.yieldedToRuntime": "已经通过内置运行时配置接入",
+    "group.routing": "路由组",
+    "error.notJson": "{{url}} 返回的不是 JSON（content-type: {{contentType}}），这个地址不是 magpie 网关",
+    "status.tooltipTitle": "Magpie 网关",
+    "status.tooltipServed": "实际应答：{{servedId}}",
+    "status.tooltipTtft": "首字耗时：{{ms}}ms",
+    "alert.refused": "拒答",
+    "alert.failover": "路由切换：{{reasons}} → {{served}}",
+    "alert.upstreamFailed": "上游请求失败：{{reasons}}",
+    "alert.cacheInvalidated": "已切换上游账号，本轮缓存失效"
+  }
+}

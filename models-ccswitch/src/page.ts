@@ -2,7 +2,6 @@ import type {
   PluginActionResult,
   PluginPageContribution,
   PluginViewDocument,
-  UiLanguage,
 } from "@mira/ui-api";
 import type {
   CcSwitchDiscoverResult,
@@ -13,11 +12,11 @@ import type {
 export interface PageDeps {
   discover(): Promise<CcSwitchDiscoverResult>;
   importProviders(options?: CcSwitchImportOptions): Promise<CcSwitchImportResult>;
-  language(): UiLanguage;
+  t(key: string, params?: Readonly<Record<string, string | number>>): string;
 }
 
 export function createPage(deps: PageDeps): PluginPageContribution {
-  const say = (zh: string, en: string) => (deps.language() === "zh" ? zh : en);
+  const { t } = deps;
 
   return {
     id: "models-ccswitch.import",
@@ -29,13 +28,13 @@ export function createPage(deps: PageDeps): PluginPageContribution {
     async render(): Promise<PluginViewDocument> {
       const refresh = {
         id: "refresh",
-        label: say("重新读取", "Reload"),
+        label: t("page.action.reload"),
         icon: "refresh-cw",
         variant: "ghost" as const,
       };
       const base = {
         title: "CC Switch",
-        subtitle: say("从本机导入模型服务", "Import model services from this computer"),
+        subtitle: t("page.subtitle"),
       };
       let result: CcSwitchDiscoverResult;
       try {
@@ -48,10 +47,7 @@ export function createPage(deps: PageDeps): PluginPageContribution {
             {
               type: "notice",
               tone: "warning",
-              message: say(
-                "无法读取 CC Switch 的配置，请确认它能正常打开后重试。",
-                "CC Switch settings could not be read. Check that it opens normally, then try again.",
-              ),
+              message: t("page.error.readFailed"),
             },
           ],
         };
@@ -65,14 +61,11 @@ export function createPage(deps: PageDeps): PluginPageContribution {
               type: "empty",
               icon: "layers",
               title: result.found
-                ? say("没有可导入的服务", "Nothing to import")
-                : say("没有找到 CC Switch", "CC Switch was not found"),
+                ? t("page.empty.noServicesTitle")
+                : t("page.empty.notFoundTitle"),
               description: result.found
-                ? say("请先在 CC Switch 中添加服务。", "Add a service in CC Switch first.")
-                : say(
-                    "请先在运行 Mira 的电脑上安装并配置 CC Switch。",
-                    "Install and set up CC Switch on the computer that runs Mira.",
-                  ),
+                ? t("page.empty.noServicesDesc")
+                : t("page.empty.notFoundDesc"),
             },
           ],
         };
@@ -86,7 +79,7 @@ export function createPage(deps: PageDeps): PluginPageContribution {
             ? [
                 {
                   id: "import-all",
-                  label: say("导入全部", "Import all"),
+                  label: t("page.action.importAll"),
                   variant: "primary" as const,
                 },
               ]
@@ -101,15 +94,15 @@ export function createPage(deps: PageDeps): PluginPageContribution {
               subtitle: p.baseUrl,
               badges: [
                 ...(p.alreadyImported
-                  ? [{ label: say("已导入", "Imported"), tone: "success" as const }]
+                  ? [{ label: t("page.badge.imported"), tone: "success" as const }]
                   : []),
                 ...(p.hasApiKey
                   ? []
-                  : [{ label: say("没有密钥", "No key"), tone: "warning" as const }]),
+                  : [{ label: t("page.badge.noKey"), tone: "warning" as const }]),
               ],
               actions: p.alreadyImported
                 ? []
-                : [{ id: "import", label: say("导入", "Import"), payload: { key: p.key } }],
+                : [{ id: "import", label: t("page.action.import"), payload: { key: p.key } }],
             })),
           },
         ],
@@ -129,17 +122,14 @@ export function createPage(deps: PageDeps): PluginPageContribution {
           ok: done > 0,
           refresh: true,
           tone: "warning",
-          message: say(
-            `已导入 ${done} 个，${failed} 个未能导入，请检查该服务的地址和密钥。`,
-            `Imported ${done}; ${failed} could not be imported. Check their address and key.`,
-          ),
+          message: t("page.result.partial", { done, failed }),
         };
       }
       return {
         ok: true,
         refresh: true,
         tone: "success",
-        message: say(`已导入 ${done} 个服务`, `Imported ${done} service(s)`),
+        message: t("page.result.success", { done }),
       };
     },
   };

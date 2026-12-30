@@ -1,4 +1,6 @@
 import pluginReadme from "../README.md" with { type: "text" };
+import en from "../locales/en.json";
+import zhCN from "../locales/zh-CN.json";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -62,7 +64,18 @@ export {
 export const MAGPIE_PROVIDER_ID = "magpie" as const;
 export const MAGPIE_SECRET_ID = "magpie" as const;
 export const MAGPIE_KEY_SETUP_HINT = "magpie gateway-key add mira" as const;
-export const MAGPIE_YIELDED_MESSAGE = "已经通过内置运行时配置接入" as const;
+export const MAGPIE_YIELDED_MESSAGE = en.messages["status.yieldedToRuntime"];
+
+type Translate = (key: string, params?: Readonly<Record<string, string | number>>) => string;
+
+const defaultT: Translate = (key, params) => {
+  const template = (en.messages as Readonly<Record<string, string>>)[key] ?? key;
+  if (!params) return template;
+  return template.replace(/\{\{(\w+)\}\}/g, (match, name: string) => {
+    const value = params[name];
+    return value === undefined ? match : String(value);
+  });
+};
 
 declare const __MIRA_BUILD_VERSION__: string | undefined;
 
@@ -534,23 +547,24 @@ export function upstreamOf(item: {
   magpie_label?: string;
   owned_by?: string;
 }): string {
+  const routingLabel = en.messages["group.routing"];
   const label = item.magpie_label?.trim();
   if (label) {
     const sepIdx = label.lastIndexOf(" · ");
     if (sepIdx !== -1) {
       const tail = label.slice(sepIdx + 3).trim();
       if (tail) {
-        return isMagpieRoutingTag(tail) ? "路由组" : tail;
+        return isMagpieRoutingTag(tail) ? routingLabel : tail;
       }
     }
   }
   const ownedBy = item.owned_by?.trim();
   if (ownedBy) {
-    return isMagpieRoutingTag(ownedBy) ? "路由组" : ownedBy;
+    return isMagpieRoutingTag(ownedBy) ? routingLabel : ownedBy;
   }
   const slashIdx = item.id.indexOf("/");
   const firstSeg = slashIdx !== -1 ? item.id.slice(0, slashIdx) : item.id;
-  return isMagpieRoutingTag(firstSeg) ? "路由组" : firstSeg;
+  return isMagpieRoutingTag(firstSeg) ? routingLabel : firstSeg;
 }
 
 const MAX_DECLARED_SINGLE_TURN_OUTPUT_TOKENS = 128_000;
@@ -590,6 +604,7 @@ async function fetchMagpieModels(
   fetchImpl: typeof fetch,
   userAgent: string = resolveMiraMagpieUserAgent(),
   configDir?: string,
+  t: Translate = defaultT,
 ): Promise<readonly ModelInfo[]> {
   if (!baseUrl) {
     throw new Error(
@@ -611,25 +626,19 @@ async function fetchMagpieModels(
   });
   const contentType = res.headers.get("content-type") ?? "unknown";
   if (res.status >= 300 && res.status < 400) {
-    throw new Error(
-      `${url} 返回的不是 JSON（content-type: ${contentType}），这个地址不是 magpie 网关`,
-    );
+    throw new Error(t("error.notJson", { url, contentType }));
   }
   if (!res.ok) {
     throw new Error(`HTTP ${res.status} ${res.statusText} from ${url}`);
   }
   if (!contentType.toLowerCase().includes("json")) {
-    throw new Error(
-      `${url} 返回的不是 JSON（content-type: ${contentType}），这个地址不是 magpie 网关`,
-    );
+    throw new Error(t("error.notJson", { url, contentType }));
   }
   let body: { data?: MagpieGatewayModel[] };
   try {
     body = (await res.json()) as typeof body;
   } catch {
-    throw new Error(
-      `${url} 返回的不是 JSON（content-type: ${contentType}），这个地址不是 magpie 网关`,
-    );
+    throw new Error(t("error.notJson", { url, contentType }));
   }
   const items = Array.isArray(body?.data) ? body.data : [];
   const providerMetaIndex: MagpieProviderMetaIndex | undefined = configDir
@@ -673,7 +682,7 @@ async function fetchMagpieModels(
         cacheReadPerMTok !== undefined ||
         cacheWritePerMTok !== undefined;
       const rawGroup = upstreamOf(item);
-      const isRoutingGroup = rawGroup === "路由组";
+      const isRoutingGroup = isMagpieRoutingTag(rawGroup);
       const providerMeta = !isRoutingGroup
         ? providerMetaIndex?.resolve({
             owner: item.owned_by,
@@ -687,8 +696,9 @@ async function fetchMagpieModels(
       const labelHasUpstreamTail = Boolean(
         item.magpie_label?.includes(" · "),
       );
-      const group =
-        !isRoutingGroup && !labelHasUpstreamTail && providerMeta?.name
+      const group = isRoutingGroup
+        ? t("group.routing")
+        : !labelHasUpstreamTail && providerMeta?.name
           ? providerMeta.name
           : rawGroup;
       const ownerIcon = !isRoutingGroup ? providerMeta?.icon : undefined;
@@ -755,8 +765,8 @@ async function fetchMagpieModels(
 
   // Order Magpie's own routing groups ahead of raw channel models inside the plugin
   // so generic base-layer pickers need zero provider-specific sorting rules.
-  const routingModels = mapped.filter((m) => m.group === "路由组");
-  const directModels = mapped.filter((m) => m.group !== "路由组");
+  const routingModels = mapped.filter((m) => isMagpieRoutingTag(m.group));
+  const directModels = mapped.filter((m) => !isMagpieRoutingTag(m.group));
   return [...routingModels, ...directModels];
 }
 
@@ -778,15 +788,15 @@ export function createModelsMagpiePlugin(
     options.userAgent?.trim() || resolveMiraMagpieUserAgent();
   return definePlugin({
     id: "models-magpie",
-    name: "Magpie 模型网关",
-    description:
-      "自动探测本机 Magpie 网关，聚合多上游直连与路由组模型并按模型家族自动匹配最佳协议。",
-    version: "0.1.0",
+    name: en.name,
+    description: en.description,
+    version: "0.2.0",
     author: "Mira",
     builtin: false,
     extensionPoints: [MODEL_PROVIDER_EXTENSION_POINT, STATUS_CONTRIBUTION_POINT],
     readme: pluginReadme,
-    api: "^1",
+    locales: { en, "zh-CN": zhCN },
+    api: "^1.1",
     requires: ["secrets"],
     provides: ["models.magpie.status"],
     essential: false,
@@ -801,7 +811,9 @@ export function createModelsMagpiePlugin(
         const status: MagpiePluginStatus = {
           yieldedToPi: true,
           statusCode: "yielded_to_runtime",
-          message: MAGPIE_YIELDED_MESSAGE,
+          get message() {
+            return ctx.t("status.yieldedToRuntime");
+          },
           setupHint: MAGPIE_KEY_SETUP_HINT,
         };
         ctx.provide("models.magpie.status", status);
@@ -835,7 +847,14 @@ export function createModelsMagpiePlugin(
       const lastTtftBySession = new Map<string, { readonly modelId: string; readonly ms: number }>();
       const lastServedBySession = new Map<string, { readonly modelId: string; readonly servedId: string }>();
       const lastResponseIdBySession = new Map<string, string>();
-      const lastAlertBySession = new Map<string, { readonly modelId: string; readonly text: string }>();
+      const lastAlertBySession = new Map<
+        string,
+        {
+          readonly modelId: string;
+          readonly route: Parameters<typeof extractRouteAlerts>[0];
+          readonly key: string;
+        }
+      >();
       const shownAlertKeys = new Set<string>();
       const pendingTimers = new Set<ReturnType<typeof setTimeout>>();
       const quotaCache = new Map<
@@ -888,7 +907,8 @@ export function createModelsMagpiePlugin(
           if (latest) {
             lastAlertBySession.set(sessionId, {
               modelId: currentModelId,
-              text: latest.text,
+              route,
+              key: latest.key,
             });
           }
         } else {
@@ -1054,7 +1074,13 @@ export function createModelsMagpiePlugin(
           const alertEntry = lastAlertBySession.get(statusCtx.sessionId);
           const alertText =
             alertEntry && (!currentModelId || alertEntry.modelId === currentModelId)
-              ? alertEntry.text
+              ? (() => {
+                  const localizedAlerts = extractRouteAlerts(alertEntry.route, ctx.t);
+                  return (
+                    localizedAlerts.find((a) => a.key === alertEntry.key)?.text ??
+                    localizedAlerts[localizedAlerts.length - 1]?.text
+                  );
+                })()
               : undefined;
 
           const parts: string[] = [];
@@ -1079,9 +1105,13 @@ export function createModelsMagpiePlugin(
             tone,
             text: parts.join(" · "),
             tooltip: [
-              "Magpie 网关",
-              activeServedId ? `实际应答：${activeServedId}` : null,
-              ttftMs !== undefined ? `首字耗时：${Math.round(ttftMs)}ms` : null,
+              ctx.t("status.tooltipTitle"),
+              activeServedId
+                ? ctx.t("status.tooltipServed", { servedId: activeServedId })
+                : null,
+              ttftMs !== undefined
+                ? ctx.t("status.tooltipTtft", { ms: Math.round(ttftMs) })
+                : null,
               alertText ? alertText : null,
             ]
               .filter(Boolean)
@@ -1149,6 +1179,7 @@ export function createModelsMagpiePlugin(
               fetchImpl,
               resolveEffectiveUserAgent(),
               configDir,
+              ctx.t,
             );
           },
           resolveModelTarget: (modelId: string) => {
@@ -1190,6 +1221,7 @@ export function createModelsMagpiePlugin(
                 fetchImpl,
                 resolveEffectiveUserAgent(),
                 configDir,
+                ctx.t,
               );
               return { ok: true };
             } catch (err) {

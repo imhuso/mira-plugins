@@ -103,7 +103,7 @@ test("long polling maps messages, stores context tokens and sends 2000-character
       text: "在吗",
       out: false,
       origin: "other",
-      sender: "对方",
+      sender: "Peer",
     });
     const long = `${"甲".repeat(2000)}\n${"乙".repeat(10)}`;
     const sent = await platform.sendText(message.chatId, long, {
@@ -211,7 +211,7 @@ test("voice without an iLink transcript gets one fallback reply and never reache
     };
     expect(body.msg.context_token).toBe("ctx-1");
     expect(body.msg.item_list[0]!.text_item.text).toBe(
-      "这条语音没能转成文字，麻烦再发一次或者打字",
+      "This voice message could not be transcribed. Please send it again or type your message.",
     );
     expect(received).toBe(0);
   } finally {
@@ -293,7 +293,7 @@ test("ret=-14 session expiry marks platform as reauthRequired and context_token 
     currentTimeMs += 25 * 3600 * 1000;
     const stale = platform.canPushToPeer("user@im.wechat");
     expect(stale.ok).toBe(false);
-    expect(stale.hint).toContain("在微信里给机器人发一句话以恢复推送");
+    expect(stale.hint).toContain("Send a message to the bot in WeChat to resume pushes.");
   } finally {
     await platform.close();
   }

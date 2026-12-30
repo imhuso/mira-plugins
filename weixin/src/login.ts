@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import en from "../locales/en.json";
 import {
   type Credentials,
   DEFAULT_BASE_URL,
@@ -28,6 +29,7 @@ export type LoginState =
         readonly step: LoginStep;
         readonly qr: string;
         readonly hint: string;
+        readonly status?: "waiting" | "scanned" | "refreshed";
       };
     }
   | {
@@ -63,6 +65,20 @@ interface QrStatus {
   baseurl?: string;
 }
 
+export type LoginTranslate = (
+  key: string,
+  params?: Readonly<Record<string, string | number>>,
+) => string;
+
+const defaultLoginT: LoginTranslate = (key, params) => {
+  const template = (en.messages as Readonly<Record<string, string>>)[key] ?? key;
+  if (!params) return template;
+  return template.replace(/\{\{(\w+)\}\}/g, (match, name: string) => {
+    const value = params[name];
+    return value === undefined ? match : String(value);
+  });
+};
+
 export interface LoginOptions {
   dataDir?: () => string;
   baseUrl?: string;
@@ -74,6 +90,7 @@ export interface LoginOptions {
    */
   memoryOnlyCredentials?: boolean;
   onCredentials?: (credentials: Credentials) => Promise<void> | void;
+  t?: LoginTranslate;
 }
 
 function resolveDefaultMode(): RunMode {
@@ -83,19 +100,36 @@ function resolveDefaultMode(): RunMode {
 /** One get_qrcode_status poll per submit; expiry transparently refreshes the QR code. */
 export class WeixinLogin {
   readonly first: LoginStep = "qr";
-  readonly guide = {
-    steps: {
-      qr: {
-        title: "扫码登录",
-        input: "text" as const,
-        hint: "用手机微信扫描二维码，并确认已启用 ClawBot 插件。ClawBot 只对扫码的本人开放，好友无法找到并私聊这个 Bot。",
-      },
-    },
+  private readonly t: LoginTranslate;
+  readonly guide: {
+    readonly steps: {
+      readonly qr: {
+        readonly title: string;
+        readonly input: "text";
+        readonly hint: string;
+      };
+    };
   };
   private readonly pending = new Map<string, Pending>();
   private bound?: string;
 
-  constructor(private readonly options: LoginOptions = {}) {}
+  constructor(private readonly options: LoginOptions = {}) {
+    const t = options.t ?? defaultLoginT;
+    this.t = t;
+    this.guide = {
+      steps: {
+        qr: {
+          get title() {
+            return t("login.qrTitle");
+          },
+          input: "text" as const,
+          get hint() {
+            return t("login.qrGuide");
+          },
+        },
+      },
+    };
+  }
 
   bindDataDir(dataDir: string): void {
     this.bound = dataDir;
@@ -111,8 +145,12 @@ export class WeixinLogin {
     return root;
   }
 
-  private next(p: Pending, hint: string): LoginState {
-    return { lid: p.lid, next: { step: "qr", qr: p.qr, hint } };
+  private next(
+    p: Pending,
+    hint: string,
+    status: "waiting" | "scanned" | "refreshed" = "waiting",
+  ): LoginState {
+    return { lid: p.lid, next: { step: "qr", qr: p.qr, hint, status } };
   }
 
   async start(_input: Record<string, string> = {}): Promise<LoginState> {
@@ -153,7 +191,7 @@ export class WeixinLogin {
       signal: p.controller.signal,
     });
     if (!result.qrcode || !result.qrcode_img_content) {
-      throw new PlatformError("other", "微信没有返回登录二维码");
+      throw new PlatformError("other", this.t("login.noQr"));
     }
     p.qrcode = result.qrcode;
     p.qr = result.qrcode_img_content;
@@ -190,19 +228,19 @@ export class WeixinLogin {
         }
         switch (result.status) {
           case "wait":
-            return this.next(p, "等待扫码…");
+            return this.next(p, this.t("login.waiting"), "waiting");
           case "scaned":
           case "scanned":
-            return this.next(p, "已扫码，请在手机上确认登录。");
+            return this.next(p, this.t("login.scanned"), "scanned");
           case "expired":
             await this.refresh(p);
-            return this.next(p, "二维码已过期，已刷新，请重新扫码。");
+            return this.next(p, this.t("login.refreshed"), "refreshed");
           case "confirmed":
             return await this.complete(lid, p, result);
           default:
             throw new PlatformError(
               "other",
-              `未知扫码状态：${String(result.status)}`,
+              this.t("login.unknownStatus", { status: String(result.status) }),
             );
         }
       } catch (error) {
@@ -210,7 +248,7 @@ export class WeixinLogin {
           throw new PlatformError("code-expired", "Login cancelled");
         }
         if (error instanceof RequestTimeout) {
-          return this.next(p, "等待扫码…");
+          return this.next(p, this.t("login.waiting"), "waiting");
         }
         throw error;
       }
@@ -231,7 +269,7 @@ export class WeixinLogin {
     const botId = result.ilink_bot_id;
     const userId = result.ilink_user_id;
     if (!token || !botId || !userId) {
-      throw new PlatformError("other", "微信没有返回完整登录凭证");
+      throw new PlatformError("other", this.t("login.incompleteCredentials"));
     }
     const credentials: Credentials = {
       botId,

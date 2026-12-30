@@ -776,7 +776,11 @@ describe("telegram group features", () => {
     await poll2.handler({});
 
     // Immediate deliveries ONLY: command, reply-to-bot, callback action, and bot2.
-    expect(events1.map((e) => (e.kind === "text" ? e.messageId : `act:${e.cardId}`))).toEqual([
+    expect(
+      events1.map((e) =>
+        e.kind === "text" ? e.messageId : e.kind === "action" ? `act:${e.cardId}` : e.kind,
+      ),
+    ).toEqual([
       "5",
       "6",
       "act:card1",

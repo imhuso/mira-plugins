@@ -14899,6 +14899,248 @@ mira remote-control topics get telegram-2
 mira remote-control topics sync telegram-2
 \`\`\`
 `;
+// telegram/locales/en.json
+var en_default = {
+  name: "Telegram",
+  description: "Connect up to two independent Telegram bots (telegram, telegram-2) to chat with Mira remotely, approve cards, and receive task notifications.",
+  settings: {
+    pollIntervalSeconds: {
+      label: "Reconnect Interval (s)",
+      description: "Delay in seconds before reconnecting after long polling drops (1-300)."
+    },
+    apiBaseUrl: {
+      label: "API Base URL",
+      description: "Telegram Bot API base URL (supports a self-hosted reverse proxy)."
+    },
+    enableSecondBot: {
+      label: "Enable Second Bot",
+      description: "Enable a second independent Telegram Bot channel (telegram-2), for example to separate group chat from private chat. Automatically treated as enabled when a second token is already saved; turning it off hides the channel and stops polling while keeping the token and binding."
+    },
+    directTrigger: {
+      label: "Direct Group Trigger",
+      description: "Trigger Telegram on group messages without an @mention (off by default). Normal group messages carry directTrigger: true while addressed keeps its real value."
+    },
+    contextSize: {
+      label: "Group Context Size",
+      description: "Number of recent undelivered group messages attached on trigger (0-50, default 0, memory only). Content is untrusted and used as context only."
+    },
+    debounceSeconds: {
+      label: "Batch Quiet Period (s)",
+      description: "Quiet-period seconds to batch messages from the same group, topic, and sender (0 disables; commands, buttons, and direct replies to the bot bypass it)."
+    },
+    minIntervalSeconds: {
+      label: "Minimum Trigger Interval (s)",
+      description: "Minimum trigger interval in seconds per group or topic (0 disables; commands, buttons, and direct replies to the bot bypass it)."
+    },
+    muted: {
+      label: "Mute Telegram",
+      description: "Mute Telegram (off by default). Stops delivering messages, commands, and buttons, stops recording context, clears buffers, and blocks proactive sends; dropped messages are not replayed when unmuted."
+    },
+    directTrigger2: {
+      label: "Direct Group Trigger (Telegram 2)",
+      description: "Trigger Telegram 2 on group messages without an @mention (off by default)."
+    },
+    contextSize2: {
+      label: "Group Context Size (Telegram 2)",
+      description: "Number of recent undelivered group messages attached on trigger for Telegram 2 (0-50, default 0, memory only)."
+    },
+    debounceSeconds2: {
+      label: "Batch Quiet Period (Telegram 2, s)",
+      description: "Quiet-period seconds to batch messages for Telegram 2 (0 disables)."
+    },
+    minIntervalSeconds2: {
+      label: "Minimum Trigger Interval (Telegram 2, s)",
+      description: "Minimum trigger interval in seconds per group or topic for Telegram 2 (0 disables)."
+    },
+    muted2: {
+      label: "Mute Telegram 2",
+      description: "Mute Telegram 2 (off by default)."
+    }
+  },
+  messages: {
+    "channel.description.primary": "Telegram Bot notifications and two-way remote control channel",
+    "channel.description.secondary": "Second Telegram Bot notifications and two-way remote control channel (configured and run independently from Telegram)",
+    "topics.noRightsHint": "The bot lacks Manage Topics permission, so messages go to the group's main topic. Enable Manage Topics for the bot in group admin settings, then rebuild topics.",
+    "card.handleInMira": "Handle this in Mira.",
+    "card.openInApp": "Open in App",
+    "card.alreadyHandled": "Already handled; no need to repeat.",
+    "card.fallbackAction": "this action",
+    "card.submitted": "Submitted: {{label}}",
+    "card.selected": "\u2713 Selected: {{label}} \xB7 {{time}}",
+    "context.autoForward": 'Channel "{{channel}}" (auto-forward)',
+    "context.channelIdentity": 'Channel "{{channel}}"',
+    "context.anonymousAdmin": "Anonymous group admin",
+    "error.duplicateToken": 'This bot is already used by "{{existingName}}". Configure a different Bot Token for "{{targetName}}" to keep the two channels from competing for updates.',
+    "error.tokenNotConfigured": "{{name}} Bot Token is not configured yet",
+    "error.configChanged": "Bot configuration changed",
+    "error.muted": "{{name}} is muted",
+    "error.emptyMessage": "Message content is empty",
+    "error.missingTargetBind": "Missing target Chat ID (bind a private chat or group first)",
+    "error.missingTarget": "Missing target Chat ID",
+    "error.pluginDisabled": "Plugin is disabled",
+    "error.unknown": "Unknown error",
+    "status.connectedBot": "Connected {{name}} Bot: {{account}}",
+    "poll.stopped": "Polling stopped",
+    "poll.received": "Processed {{count}} {{name}} update(s)",
+    "poll.empty": "No new {{name}} messages",
+    "setup.guide.primary": "Send /newbot to @BotFather in Telegram, then paste the Bot Token below. It is stored only in your system keychain and polling starts automatically.",
+    "setup.guide.secondary": "Create a separate bot for Telegram 2 by sending /newbot to @BotFather, then paste its Bot Token below. Must be a different bot than Telegram; stored only in your system keychain and polling starts automatically.",
+    "target.group": "Bound group",
+    "target.private": "Bound private chat",
+    "page.description": "Send Telegram messages and view channel activity",
+    "page.subtitle.connected": "Bot {{account}} \xB7 Messaging and remote control channel",
+    "page.subtitle.default": "Telegram Bot messaging and remote control channel",
+    "page.notice.noTokenTitle": "Telegram Bot Token is not configured",
+    "page.notice.noTokenMessage": "Go to Settings \u2192 Remote Access & Devices to configure the Bot Token from @BotFather and generate a bind code to link your private chat or group (or run mira telegram setToken --key-stdin).",
+    "page.status.title": "Channel status",
+    "page.status.secondaryTitle": "{{name}} status",
+    "page.status.connectionLabel": "Connection",
+    "page.status.connected": "Ready",
+    "page.status.error": "Error: {{error}}",
+    "page.status.disconnected": "Not configured",
+    "page.status.accountLabel": "Bot account",
+    "page.status.unverified": 'Click "Test connection" to verify',
+    "page.status.notConnected": "Not connected",
+    "page.messages.title": "Recent messages",
+    "page.messages.secondaryTitle": "{{name}} recent messages",
+    "page.messages.empty": "No messages yet",
+    "page.messages.from": "From {{sender}} \xB7 Chat {{target}}",
+    "page.messages.to": "To Chat {{target}}",
+    "page.messages.inbound": "Received",
+    "page.messages.outbound": "Sent",
+    "page.action.testConnection": "Test connection",
+    "page.action.pollNow": "Fetch messages",
+    "page.action.testSecondary": "Test {{name}}",
+    "page.action.pollSecondary": "Fetch {{name}}",
+    "page.action.settings": "Settings",
+    "page.action.secondaryNotFound": "Second Telegram channel not found",
+    "page.action.enterMessage": "Enter a message",
+    "page.action.sent": "Message sent to Telegram",
+    "page.action.sendFailed": "Failed to send",
+    "page.action.unknown": "Unknown action: {{actionId}}"
+  }
+};
+// telegram/locales/zh-CN.json
+var zh_CN_default = {
+  name: "Telegram",
+  description: "\u8FDE\u63A5\u6700\u591A\u4E24\u4E2A\u72EC\u7ACB\u7684 Telegram Bot\uFF08telegram\u3001telegram-2\uFF09\uFF0C\u7ED1\u5B9A\u540E\u5373\u53EF\u8FDC\u7A0B\u4E0E Mira \u5BF9\u8BDD\u3001\u5BA1\u6279\u5361\u7247\u5E76\u63A5\u6536\u4EFB\u52A1\u901A\u77E5\u3002",
+  settings: {
+    pollIntervalSeconds: {
+      label: "\u91CD\u8FDE\u95F4\u9694\uFF08\u79D2\uFF09",
+      description: "\u957F\u8F6E\u8BE2\u8FDE\u63A5\u65AD\u5F00\u540E\u7684\u91CD\u8FDE\u95F4\u9694\u79D2\u6570\uFF081\u2013300\uFF09\u3002"
+    },
+    apiBaseUrl: {
+      label: "API \u57FA\u7840\u5730\u5740",
+      description: "Telegram Bot API \u57FA\u7840\u5730\u5740\uFF08\u652F\u6301\u914D\u7F6E\u81EA\u5EFA\u53CD\u4EE3\u5730\u5740\uFF09\u3002"
+    },
+    enableSecondBot: {
+      label: "\u542F\u7528\u7B2C\u4E8C\u4E2A\u673A\u5668\u4EBA",
+      description: "\u542F\u7528\u7B2C\u4E8C\u4E2A\u72EC\u7ACB\u7684 Telegram Bot \u6E20\u9053\uFF08telegram-2\uFF09\uFF0C\u7528\u4E8E\u518D\u63A5\u5165\u4E00\u4E2A\u673A\u5668\u4EBA\uFF08\u4F8B\u5982\u7FA4\u804A\u4E0E\u672C\u4EBA\u79C1\u804A\u5206\u5F00\uFF09\u3002\u82E5\u5DF2\u4FDD\u5B58\u7B2C\u4E8C\u4E2A Token \u5219\u81EA\u52A8\u89C6\u4E3A\u542F\u7528\uFF1B\u5173\u95ED\u65F6\u9690\u85CF\u8BE5\u6E20\u9053\u5E76\u505C\u6B62\u8F6E\u8BE2\uFF0C\u4FDD\u7559 Token \u4E0E\u7ED1\u5B9A\u3002"
+    },
+    directTrigger: {
+      label: "\u7FA4\u804A\u514D @ \u76F4\u53D1",
+      description: "Telegram \u7FA4\u804A\u514D @ \u76F4\u53D1\u5F00\u5173\uFF08\u9ED8\u8BA4\u5173\uFF09\uFF1B\u6253\u5F00\u540E\u672A @ \u7684\u666E\u901A\u7FA4\u6D88\u606F\u643A\u5E26 directTrigger: true\uFF0Caddressed \u4FDD\u6301\u771F\u5B9E\u503C\u3002"
+    },
+    contextSize: {
+      label: "\u7FA4\u804A\u4E0A\u4E0B\u6587\u6761\u6570",
+      description: "Telegram \u7FA4\u804A\u89E6\u53D1\u65F6\u9644\u5E26\u7684\u6700\u8FD1\u672A\u6295\u9012\u6D88\u606F\u6761\u6570\uFF080\u201350\uFF0C\u9ED8\u8BA4 0\uFF0C\u4EC5\u5B58\u5185\u5B58\uFF0C\u5185\u5BB9\u4E0D\u53EF\u4FE1\u3001\u53EA\u80FD\u4F5C\u4E0A\u4E0B\u6587\uFF09\u3002"
+    },
+    debounceSeconds: {
+      label: "\u6512\u6279\u5B89\u9759\u671F\uFF08\u79D2\uFF09",
+      description: "Telegram \u540C\u4E00\u7FA4\u3001\u540C\u4E00\u8BDD\u9898\u3001\u540C\u4E00\u53D1\u9001\u8005\u7684\u6512\u6279\u5B89\u9759\u671F\u79D2\u6570\uFF080 \u5173\u95ED\uFF1B\u547D\u4EE4\u3001\u6309\u94AE\u4E0E\u76F4\u63A5\u56DE\u590D\u673A\u5668\u4EBA\u7684\u6D88\u606F\u4E0D\u53D7\u5F71\u54CD\uFF09\u3002"
+    },
+    minIntervalSeconds: {
+      label: "\u6700\u5C0F\u89E6\u53D1\u95F4\u9694\uFF08\u79D2\uFF09",
+      description: "Telegram \u540C\u4E00\u7FA4/\u8BDD\u9898\u7684\u6700\u5C0F\u89E6\u53D1\u95F4\u9694\u79D2\u6570\uFF080 \u5173\u95ED\uFF1B\u547D\u4EE4\u3001\u6309\u94AE\u4E0E\u76F4\u63A5\u56DE\u590D\u673A\u5668\u4EBA\u7684\u6D88\u606F\u4E0D\u53D7\u5F71\u54CD\uFF09\u3002"
+    },
+    muted: {
+      label: "\u9759\u97F3",
+      description: "Telegram \u9759\u97F3\u5F00\u5173\uFF08\u9ED8\u8BA4\u5173\uFF09\uFF1B\u5F00\u542F\u540E\u4E0D\u6295\u9012\u6D88\u606F/\u547D\u4EE4/\u6309\u94AE\u3001\u4E0D\u8BB0\u4E0A\u4E0B\u6587\u3001\u6E05\u7A7A\u7F13\u51B2\u4E14\u4E0D\u4E3B\u52A8\u53D1\u9001\uFF0C\u89E3\u9664\u540E\u4E0D\u8865\u53D1\u3002"
+    },
+    directTrigger2: {
+      label: "\u7FA4\u804A\u514D @ \u76F4\u53D1\uFF08Telegram 2\uFF09",
+      description: "Telegram 2 \u7FA4\u804A\u514D @ \u76F4\u53D1\u5F00\u5173\uFF08\u9ED8\u8BA4\u5173\uFF09\u3002"
+    },
+    contextSize2: {
+      label: "\u7FA4\u804A\u4E0A\u4E0B\u6587\u6761\u6570\uFF08Telegram 2\uFF09",
+      description: "Telegram 2 \u7FA4\u804A\u4E0A\u4E0B\u6587\u6761\u6570\uFF080\u201350\uFF0C\u9ED8\u8BA4 0\uFF0C\u4EC5\u5B58\u5185\u5B58\uFF09\u3002"
+    },
+    debounceSeconds2: {
+      label: "\u6512\u6279\u5B89\u9759\u671F\uFF08Telegram 2\uFF0C\u79D2\uFF09",
+      description: "Telegram 2 \u6512\u6279\u5B89\u9759\u671F\u79D2\u6570\uFF080 \u5173\u95ED\uFF09\u3002"
+    },
+    minIntervalSeconds2: {
+      label: "\u6700\u5C0F\u89E6\u53D1\u95F4\u9694\uFF08Telegram 2\uFF0C\u79D2\uFF09",
+      description: "Telegram 2 \u6700\u5C0F\u89E6\u53D1\u95F4\u9694\u79D2\u6570\uFF080 \u5173\u95ED\uFF09\u3002"
+    },
+    muted2: {
+      label: "\u9759\u97F3\uFF08Telegram 2\uFF09",
+      description: "Telegram 2 \u9759\u97F3\u5F00\u5173\uFF08\u9ED8\u8BA4\u5173\uFF09\u3002"
+    }
+  },
+  messages: {
+    "channel.description.primary": "Telegram Bot \u901A\u77E5\u4E0E\u53CC\u5411\u8FDC\u7A0B\u63A7\u5236\u901A\u9053",
+    "channel.description.secondary": "\u7B2C\u4E8C\u4E2A Telegram Bot \u901A\u77E5\u4E0E\u53CC\u5411\u8FDC\u7A0B\u63A7\u5236\u901A\u9053\uFF08\u4E0E Telegram \u72EC\u7ACB\u914D\u7F6E\u4E0E\u8FD0\u884C\uFF09",
+    "topics.noRightsHint": "\u673A\u5668\u4EBA\u6CA1\u6709\u7BA1\u7406\u8BDD\u9898\u7684\u6743\u9650\uFF0C\u6D88\u606F\u4F1A\u53D1\u5230\u7FA4\u7684\u4E3B\u8BDD\u9898\u3002\u8BF7\u5728\u7FA4\u7BA1\u7406\u5458\u8BBE\u7F6E\u91CC\u7ED9\u673A\u5668\u4EBA\u5F00\u542F\u300C\u7BA1\u7406\u8BDD\u9898\u300D\uFF0C\u518D\u91CD\u5EFA\u8BDD\u9898\u3002",
+    "card.handleInMira": "\u8BF7\u5728 Mira \u4E2D\u5904\u7406\u3002",
+    "card.openInApp": "\u5728 App \u4E2D\u6253\u5F00",
+    "card.alreadyHandled": "\u5DF2\u5904\u7406\uFF0C\u65E0\u9700\u91CD\u590D\u64CD\u4F5C",
+    "card.fallbackAction": "\u8BE5\u64CD\u4F5C",
+    "card.submitted": "\u5DF2\u63D0\u4EA4\uFF1A{{label}}",
+    "card.selected": "\u2713 \u5DF2\u9009\u62E9\uFF1A{{label}} \xB7 {{time}}",
+    "context.autoForward": "\u9891\u9053\u300C{{channel}}\u300D\uFF08\u81EA\u52A8\u8F6C\u53D1\uFF09",
+    "context.channelIdentity": "\u9891\u9053\u8EAB\u4EFD\u300C{{channel}}\u300D",
+    "context.anonymousAdmin": "\u7FA4\u533F\u540D\u7BA1\u7406\u5458",
+    "error.duplicateToken": "\u8BE5\u673A\u5668\u4EBA\u5DF2\u88AB\u300C{{existingName}}\u300D\u4F7F\u7528\uFF0C\u8BF7\u4E3A\u300C{{targetName}}\u300D\u914D\u7F6E\u53E6\u4E00\u4E2A\u4E0D\u540C\u7684 Bot Token\uFF0C\u907F\u514D\u4E24\u4E2A\u6E20\u9053\u4E92\u62A2\u6D88\u606F\u3002",
+    "error.tokenNotConfigured": "\u5C1A\u672A\u914D\u7F6E {{name}} Bot Token",
+    "error.configChanged": "Bot \u914D\u7F6E\u5DF2\u53D8\u66F4",
+    "error.muted": "{{name}} \u5DF2\u9759\u97F3",
+    "error.emptyMessage": "\u6D88\u606F\u5185\u5BB9\u4E3A\u7A7A",
+    "error.missingTargetBind": "\u7F3A\u5C11\u76EE\u6807 Chat ID\uFF08\u8BF7\u5148\u7ED1\u5B9A\u79C1\u804A\u6216\u7FA4\u804A\uFF09",
+    "error.missingTarget": "\u7F3A\u5C11\u76EE\u6807 Chat ID",
+    "error.pluginDisabled": "\u63D2\u4EF6\u5DF2\u505C\u7528",
+    "error.unknown": "\u672A\u77E5\u9519\u8BEF",
+    "status.connectedBot": "\u5DF2\u8FDE\u63A5 {{name}} Bot\uFF1A{{account}}",
+    "poll.stopped": "\u8F6E\u8BE2\u5DF2\u505C\u6B62",
+    "poll.received": "\u5DF2\u5904\u7406 {{count}} \u6761 {{name}} \u66F4\u65B0",
+    "poll.empty": "\u6682\u65E0\u65B0\u7684 {{name}} \u6D88\u606F",
+    "setup.guide.primary": "\u5728 Telegram \u5411 @BotFather \u53D1\u9001 /newbot \u521B\u5EFA\u673A\u5668\u4EBA\uFF0C\u5C06\u83B7\u5F97\u7684 Bot Token \u7C98\u8D34\u5230\u4E0B\u65B9\uFF08\u4EC5\u5B58\u5165\u7CFB\u7EDF\u94A5\u5319\u4E32\uFF0C\u4FDD\u5B58\u540E\u81EA\u52A8\u5F00\u542F\u6D88\u606F\u63A5\u6536\uFF09\u3002",
+    "setup.guide.secondary": "\u4E3A\u300CTelegram 2\u300D\u521B\u5EFA\u53E6\u4E00\u4E2A\u72EC\u7ACB\u7684\u673A\u5668\u4EBA\uFF1A\u5728 Telegram \u5411 @BotFather \u53D1\u9001 /newbot\uFF0C\u5C06\u65B0\u7684 Bot Token \u7C98\u8D34\u5230\u4E0B\u65B9\uFF08\u987B\u4E0E Telegram \u4F7F\u7528\u4E0D\u540C\u673A\u5668\u4EBA\uFF0C\u4EC5\u5B58\u5165\u7CFB\u7EDF\u94A5\u5319\u4E32\uFF0C\u4FDD\u5B58\u540E\u81EA\u52A8\u5F00\u542F\u6D88\u606F\u63A5\u6536\uFF09\u3002",
+    "target.group": "\u5DF2\u7ED1\u5B9A\u7FA4\u804A",
+    "target.private": "\u5DF2\u7ED1\u5B9A\u79C1\u804A",
+    "page.description": "\u53D1\u9001 Telegram \u6D88\u606F\u5E76\u67E5\u770B\u901A\u9053\u52A8\u6001",
+    "page.subtitle.connected": "Bot {{account}} \xB7 \u6D88\u606F\u4E0E\u8FDC\u7A0B\u63A7\u5236\u901A\u9053",
+    "page.subtitle.default": "Telegram Bot \u6D88\u606F\u4E0E\u8FDC\u7A0B\u63A7\u5236\u901A\u9053",
+    "page.notice.noTokenTitle": "\u5C1A\u672A\u914D\u7F6E Telegram Bot Token",
+    "page.notice.noTokenMessage": "\u8BF7\u5728\u300C\u8BBE\u7F6E \u2192 \u8FDC\u7A0B\u8BBF\u95EE\u4E0E\u8BBE\u5907\u300D\u914D\u7F6E\u4ECE @BotFather \u83B7\u53D6\u7684 Bot Token \u5E76\u751F\u6210\u7ED1\u5B9A\u7801\uFF0C\u7ED1\u5B9A\u672C\u4EBA\u79C1\u804A\u6216\u7FA4\u804A\uFF08\u6216\u8FD0\u884C mira telegram setToken --key-stdin\uFF09\u3002",
+    "page.status.title": "\u901A\u9053\u72B6\u6001",
+    "page.status.secondaryTitle": "{{name}} \u901A\u9053\u72B6\u6001",
+    "page.status.connectionLabel": "\u8FDE\u63A5\u72B6\u6001",
+    "page.status.connected": "\u5DF2\u5C31\u7EEA",
+    "page.status.error": "\u5F02\u5E38\uFF1A{{error}}",
+    "page.status.disconnected": "\u672A\u914D\u7F6E",
+    "page.status.accountLabel": "Bot \u8D26\u53F7",
+    "page.status.unverified": "\u70B9\u51FB\u300C\u6D4B\u8BD5\u8FDE\u63A5\u300D\u9A8C\u8BC1",
+    "page.status.notConnected": "\u672A\u8FDE\u63A5",
+    "page.messages.title": "\u6700\u8FD1\u6D88\u606F\u8BB0\u5F55",
+    "page.messages.secondaryTitle": "{{name}} \u6700\u8FD1\u6D88\u606F\u8BB0\u5F55",
+    "page.messages.empty": "\u6682\u65E0\u6536\u53D1\u8BB0\u5F55",
+    "page.messages.from": "\u6765\u81EA {{sender}} \xB7 Chat {{target}}",
+    "page.messages.to": "\u53D1\u9001\u81F3 Chat {{target}}",
+    "page.messages.inbound": "\u6536\u5230",
+    "page.messages.outbound": "\u53D1\u51FA",
+    "page.action.testConnection": "\u6D4B\u8BD5\u8FDE\u63A5",
+    "page.action.pollNow": "\u62C9\u53D6\u6D88\u606F",
+    "page.action.testSecondary": "\u6D4B\u8BD5 {{name}}",
+    "page.action.pollSecondary": "\u62C9\u53D6 {{name}}",
+    "page.action.settings": "\u8BBE\u7F6E",
+    "page.action.secondaryNotFound": "\u672A\u627E\u5230\u7B2C\u4E8C\u4E2A Telegram \u6E20\u9053",
+    "page.action.enterMessage": "\u8BF7\u8F93\u5165\u6D88\u606F\u5185\u5BB9",
+    "page.action.sent": "\u6D88\u606F\u5DF2\u53D1\u9001\u81F3 Telegram",
+    "page.action.sendFailed": "\u53D1\u9001\u5931\u8D25",
+    "page.action.unknown": "\u672A\u77E5\u64CD\u4F5C\uFF1A{{actionId}}"
+  }
+};
 
 // telegram/src/index.ts
 import { randomBytes } from "crypto";
@@ -18059,7 +18301,7 @@ var error = () => {
     }
   };
 };
-function en_default() {
+function en_default2() {
   return {
     localeError: error()
   };
@@ -19537,7 +19779,7 @@ var safeDecodeAsync = /* @__PURE__ */ _safeDecodeAsync(ZodRealError);
 // .mira/node_modules/.bun/zod@4.6.7/node_modules/zod/v4/classic/schemas.js
 function _ensureDefaultLocale() {
   if (!globalConfig.localeError)
-    config(en_default());
+    config(en_default2());
 }
 function _ensureDefaultMemoizer() {
   if (!globalConfig.memoizer)
@@ -20924,6 +21166,7 @@ function validateOutboundImages(images) {
 }
 
 // telegram/src/forum-topics.ts
+var defaultTranslate = (key) => en_default.messages[key] ?? key;
 var FORUM_TOPICS_STORAGE_KEY = "forum_topics_v1";
 var LANE_TOPIC_NAMES = {
   decision: "\u5F85\u51B3\u7B56",
@@ -20935,7 +21178,7 @@ var LANE_TOPIC_ICONS = {
   secretary: { emoji: "\uD83D\uDDE3", color: 7322096 },
   activity: { emoji: "\uD83D\uDCF0", color: 9367192 }
 };
-var TOPICS_NO_RIGHTS_HINT = "\u673A\u5668\u4EBA\u6CA1\u6709\u7BA1\u7406\u8BDD\u9898\u7684\u6743\u9650\uFF0C\u6D88\u606F\u4F1A\u53D1\u5230\u7FA4\u7684\u4E3B\u8BDD\u9898\u3002\u8BF7\u5728\u7FA4\u7BA1\u7406\u5458\u8BBE\u7F6E\u91CC\u7ED9\u673A\u5668\u4EBA\u5F00\u542F\u300C\u7BA1\u7406\u8BDD\u9898\u300D\uFF0C\u518D\u91CD\u5EFA\u8BDD\u9898\u3002";
+var TOPICS_NO_RIGHTS_HINT = en_default.messages["topics.noRightsHint"];
 var THREAD_MISSING_PATTERN = /message thread not found|thread not found|TOPIC_DELETED|TOPIC_ID_INVALID/i;
 var TOPIC_NOT_MODIFIED_PATTERN = /TOPIC_NOT_MODIFIED|not modified/i;
 function isThreadMissingError(detail) {
@@ -20951,15 +21194,17 @@ class ForumTopicRouter {
   storage;
   onHintChange;
   storageKey;
+  t;
   store;
   forumChats = new Map;
   ensuring = new Map;
-  hint;
+  noRights = false;
   iconIds;
-  constructor(storage, onHintChange, storageKey = FORUM_TOPICS_STORAGE_KEY) {
+  constructor(storage, onHintChange, storageKey = FORUM_TOPICS_STORAGE_KEY, t = defaultTranslate) {
     this.storage = storage;
     this.onHintChange = onHintChange;
     this.storageKey = storageKey;
+    this.t = t;
   }
   async threadFor(_api, chatId, lane) {
     return (await this.load())[chatId]?.[lane];
@@ -20983,6 +21228,7 @@ class ForumTopicRouter {
   async view(chatId) {
     const lanes = (await this.load())[chatId] ?? {};
     const mapped = CHANNEL_LANES.some((lane) => lanes[lane] !== undefined);
+    const hint = this.noRights ? this.t("topics.noRightsHint") : undefined;
     return {
       mode: mapped ? "topics" : "single",
       lanes: CHANNEL_LANES.map((lane) => ({
@@ -20990,7 +21236,7 @@ class ForumTopicRouter {
         name: LANE_TOPIC_NAMES[lane],
         ...lanes[lane] !== undefined ? { threadId: String(lanes[lane]) } : {}
       })),
-      ...this.hint ? { hint: this.hint } : {}
+      ...hint ? { hint } : {}
     };
   }
   async sync(api, chatId) {
@@ -21047,7 +21293,7 @@ class ForumTopicRouter {
         delete store[chatId];
         await this.storage.set(this.storageKey, store);
       }
-      this.setHint(undefined);
+      this.setNoRights(false);
       return;
     }
     await this.createMissing(api, chatId);
@@ -21076,7 +21322,7 @@ class ForumTopicRouter {
     const store = await this.load();
     const lanes = store[chatId] ??= {};
     if (CHANNEL_LANES.every((lane) => lanes[lane] !== undefined)) {
-      this.setHint(undefined);
+      this.setNoRights(false);
       return;
     }
     const iconIds = await this.resolveIconIds(api);
@@ -21097,7 +21343,7 @@ class ForumTopicRouter {
     }
     if (created)
       await this.storage.set(this.storageKey, store);
-    this.setHint(failed ? TOPICS_NO_RIGHTS_HINT : undefined);
+    this.setNoRights(failed);
   }
   async restoreIcons(api, chatId) {
     const lanes = (await this.load())[chatId];
@@ -21127,11 +21373,11 @@ class ForumTopicRouter {
     await this.storage.set(this.storageKey, await this.load());
     await this.createMissing(api, chatId);
   }
-  setHint(next) {
-    if (this.hint === next)
+  setNoRights(next) {
+    if (this.noRights === next)
       return;
-    this.hint = next;
-    this.onHintChange(next);
+    this.noRights = next;
+    this.onHintChange(next ? this.t("topics.noRightsHint") : undefined);
   }
   async load() {
     if (!this.store) {
@@ -24278,7 +24524,7 @@ var error2 = () => {
     }
   };
 };
-function en_default2() {
+function en_default3() {
   return {
     localeError: error2()
   };
@@ -25744,7 +25990,7 @@ var safeDecodeAsync2 = /* @__PURE__ */ _safeDecodeAsync2(ZodRealError2);
 // node_modules/zod/v4/classic/schemas.js
 function _ensureDefaultLocale2() {
   if (!globalConfig2.localeError)
-    config2(en_default2());
+    config2(en_default3());
 }
 function _ensureDefaultMemoizer2() {
   if (!globalConfig2.memoizer)
@@ -26597,11 +26843,29 @@ var STORAGE_OFFSET_SECOND_KEY = "lastUpdateId2";
 var STORAGE_SECOND_BOT_DISABLED_KEY = "secondBotDisabled";
 var FORUM_TOPICS_SECOND_STORAGE_KEY = "forum_topics_v1_2";
 var REMOTE_CONTROL_BINDINGS_KV_KEY = "remote_control:bindings_v1";
+var TELEGRAM_LOCALES = { en: en_default, "zh-CN": zh_CN_default };
+function findLocale(language) {
+  if (TELEGRAM_LOCALES[language])
+    return TELEGRAM_LOCALES[language];
+  const base = language.toLowerCase().split("-")[0];
+  const tag = Object.keys(TELEGRAM_LOCALES).find((key) => key.toLowerCase().split("-")[0] === base);
+  return tag === undefined ? undefined : TELEGRAM_LOCALES[tag];
+}
+function lookupTelegramMessage(language, key, params) {
+  const template = (findLocale(language) ?? TELEGRAM_LOCALES.en)?.messages?.[key] ?? TELEGRAM_LOCALES.en?.messages?.[key] ?? key;
+  if (!params)
+    return template;
+  return template.replace(/\{\{(\w+)\}\}/g, (match, name) => {
+    const value = params[name];
+    return value === undefined ? match : String(value);
+  });
+}
+var defaultTranslate2 = (key, params) => lookupTelegramMessage("en", key, params);
 var TELEGRAM_CHANNEL_SLOTS = [
   {
     id: TELEGRAM_CHANNEL_ID,
     name: "Telegram",
-    description: "Telegram Bot \u901A\u77E5\u4E0E\u53CC\u5411\u8FDC\u7A0B\u63A7\u5236\u901A\u9053",
+    descriptionKey: "channel.description.primary",
     secretKey: SECRET_BOT_TOKEN_KEY,
     offsetKey: STORAGE_OFFSET_KEY,
     legacyMigratedKey: STORAGE_LEGACY_MIGRATED_KEY,
@@ -26621,7 +26885,7 @@ var TELEGRAM_CHANNEL_SLOTS = [
   {
     id: TELEGRAM_SECOND_CHANNEL_ID,
     name: "Telegram 2",
-    description: "\u7B2C\u4E8C\u4E2A Telegram Bot \u901A\u77E5\u4E0E\u53CC\u5411\u8FDC\u7A0B\u63A7\u5236\u901A\u9053\uFF08\u4E0E Telegram \u72EC\u7ACB\u914D\u7F6E\u4E0E\u8FD0\u884C\uFF09",
+    descriptionKey: "channel.description.secondary",
     secretKey: SECRET_BOT_TOKEN_SECOND_KEY,
     offsetKey: STORAGE_OFFSET_SECOND_KEY,
     forumTopicsStorageKey: FORUM_TOPICS_SECOND_STORAGE_KEY,
@@ -26645,8 +26909,8 @@ function extractBotId(token) {
   const id = Number(prefix);
   return Number.isSafeInteger(id) && id > 0 ? id : undefined;
 }
-function duplicateTokenMessage(existingName, targetName) {
-  return `\u8BE5\u673A\u5668\u4EBA\u5DF2\u88AB\u300C${existingName}\u300D\u4F7F\u7528\uFF0C\u8BF7\u4E3A\u300C${targetName}\u300D\u914D\u7F6E\u53E6\u4E00\u4E2A\u4E0D\u540C\u7684 Bot Token\uFF0C\u907F\u514D\u4E24\u4E2A\u6E20\u9053\u4E92\u62A2\u6D88\u606F\u3002`;
+function duplicateTokenMessage(t, existingName, targetName) {
+  return t("error.duplicateToken", { existingName, targetName });
 }
 function normalizeBotUsername(raw) {
   const cleaned = raw?.trim().replace(/^@/, "");
@@ -26815,19 +27079,19 @@ var BOT_DESCRIPTION_EN = "Mira personal assistant bot for owner-only remote cont
 var BOT_SHORT_DESCRIPTION_ZH = "Mira \u4E2A\u4EBA\u52A9\u624B\uFF08\u4EC5\u9650\u672C\u4EBA\uFF09";
 var BOT_SHORT_DESCRIPTION_EN = "Mira personal assistant (owner only)";
 var telegramSettingsSchema = looseObject({
-  pollIntervalSeconds: number3().int().min(1).max(300).default(2).describe("\u957F\u8F6E\u8BE2\u8FDE\u63A5\u65AD\u5F00\u540E\u7684\u91CD\u8FDE\u95F4\u9694\u79D2\u6570\uFF081\u2013300\uFF09"),
-  apiBaseUrl: string4().default(DEFAULT_TELEGRAM_API_URL).describe("Telegram Bot API \u57FA\u7840\u5730\u5740\uFF08\u652F\u6301\u914D\u7F6E\u81EA\u5EFA\u53CD\u4EE3\u5730\u5740\uFF09"),
-  enableSecondBot: boolean4().default(false).describe("\u542F\u7528\u7B2C\u4E8C\u4E2A\u72EC\u7ACB\u7684 Telegram Bot \u6E20\u9053\uFF08telegram-2\uFF09\uFF0C\u7528\u4E8E\u518D\u63A5\u5165\u4E00\u4E2A\u673A\u5668\u4EBA\uFF08\u4F8B\u5982\u7FA4\u804A\u4E0E\u672C\u4EBA\u79C1\u804A\u5206\u5F00\uFF09\u3002\u82E5\u5DF2\u4FDD\u5B58\u7B2C\u4E8C\u4E2A Token \u5219\u81EA\u52A8\u89C6\u4E3A\u542F\u7528\uFF1B\u5173\u95ED\u65F6\u9690\u85CF\u8BE5\u6E20\u9053\u5E76\u505C\u6B62\u8F6E\u8BE2\uFF0C\u4FDD\u7559 Token \u4E0E\u7ED1\u5B9A\u3002"),
-  directTrigger: boolean4().default(false).describe("Telegram \u7FA4\u804A\u514D @ \u76F4\u53D1\u5F00\u5173\uFF08\u9ED8\u8BA4\u5173\uFF09\uFF1B\u6253\u5F00\u540E\u672A @ \u7684\u666E\u901A\u7FA4\u6D88\u606F\u643A\u5E26 directTrigger: true\uFF0Caddressed \u4FDD\u6301\u771F\u5B9E\u503C\u3002"),
-  contextSize: number3().int().min(0).max(MAX_CONTEXT_SIZE).default(0).describe("Telegram \u7FA4\u804A\u89E6\u53D1\u65F6\u9644\u5E26\u7684\u6700\u8FD1\u672A\u6295\u9012\u6D88\u606F\u6761\u6570\uFF080\u201350\uFF0C\u9ED8\u8BA4 0\uFF0C\u4EC5\u5B58\u5185\u5B58\uFF0C\u5185\u5BB9\u4E0D\u53EF\u4FE1\u3001\u53EA\u80FD\u4F5C\u4E0A\u4E0B\u6587\uFF09\u3002"),
-  debounceSeconds: number3().int().min(0).max(MAX_DEBOUNCE_SECONDS).default(0).describe("Telegram \u540C\u4E00\u7FA4\u3001\u540C\u4E00\u8BDD\u9898\u3001\u540C\u4E00\u53D1\u9001\u8005\u7684\u6512\u6279\u5B89\u9759\u671F\u79D2\u6570\uFF080 \u5173\u95ED\uFF1B\u547D\u4EE4\u3001\u6309\u94AE\u4E0E\u76F4\u63A5\u56DE\u590D\u673A\u5668\u4EBA\u7684\u6D88\u606F\u4E0D\u53D7\u5F71\u54CD\uFF09\u3002"),
-  minIntervalSeconds: number3().int().min(0).max(MAX_MIN_INTERVAL_SECONDS).default(0).describe("Telegram \u540C\u4E00\u7FA4/\u8BDD\u9898\u7684\u6700\u5C0F\u89E6\u53D1\u95F4\u9694\u79D2\u6570\uFF080 \u5173\u95ED\uFF1B\u547D\u4EE4\u3001\u6309\u94AE\u4E0E\u76F4\u63A5\u56DE\u590D\u673A\u5668\u4EBA\u7684\u6D88\u606F\u4E0D\u53D7\u5F71\u54CD\uFF09\u3002"),
-  muted: boolean4().default(false).describe("Telegram \u9759\u97F3\u5F00\u5173\uFF08\u9ED8\u8BA4\u5173\uFF09\uFF1B\u5F00\u542F\u540E\u4E0D\u6295\u9012\u6D88\u606F/\u547D\u4EE4/\u6309\u94AE\u3001\u4E0D\u8BB0\u4E0A\u4E0B\u6587\u3001\u6E05\u7A7A\u7F13\u51B2\u4E14\u4E0D\u4E3B\u52A8\u53D1\u9001\uFF0C\u89E3\u9664\u540E\u4E0D\u8865\u53D1\u3002"),
-  directTrigger2: boolean4().default(false).describe("Telegram 2 \u7FA4\u804A\u514D @ \u76F4\u53D1\u5F00\u5173\uFF08\u9ED8\u8BA4\u5173\uFF09\u3002"),
-  contextSize2: number3().int().min(0).max(MAX_CONTEXT_SIZE).default(0).describe("Telegram 2 \u7FA4\u804A\u4E0A\u4E0B\u6587\u6761\u6570\uFF080\u201350\uFF0C\u9ED8\u8BA4 0\uFF0C\u4EC5\u5B58\u5185\u5B58\uFF09\u3002"),
-  debounceSeconds2: number3().int().min(0).max(MAX_DEBOUNCE_SECONDS).default(0).describe("Telegram 2 \u6512\u6279\u5B89\u9759\u671F\u79D2\u6570\uFF080 \u5173\u95ED\uFF09\u3002"),
-  minIntervalSeconds2: number3().int().min(0).max(MAX_MIN_INTERVAL_SECONDS).default(0).describe("Telegram 2 \u6700\u5C0F\u89E6\u53D1\u95F4\u9694\u79D2\u6570\uFF080 \u5173\u95ED\uFF09\u3002"),
-  muted2: boolean4().default(false).describe("Telegram 2 \u9759\u97F3\u5F00\u5173\uFF08\u9ED8\u8BA4\u5173\uFF09\u3002")
+  pollIntervalSeconds: number3().int().min(1).max(300).default(2).describe("Delay in seconds before reconnecting after long polling drops (1-300)."),
+  apiBaseUrl: string4().default(DEFAULT_TELEGRAM_API_URL).describe("Telegram Bot API base URL (supports a self-hosted reverse proxy)."),
+  enableSecondBot: boolean4().default(false).describe("Enable a second independent Telegram Bot channel (telegram-2), for example to separate group chat from private chat. Automatically treated as enabled when a second token is already saved; turning it off hides the channel and stops polling while keeping the token and binding."),
+  directTrigger: boolean4().default(false).describe("Trigger Telegram on group messages without an @mention (off by default). Normal group messages carry directTrigger: true while addressed keeps its real value."),
+  contextSize: number3().int().min(0).max(MAX_CONTEXT_SIZE).default(0).describe("Number of recent undelivered group messages attached on trigger (0-50, default 0, memory only). Content is untrusted and used as context only."),
+  debounceSeconds: number3().int().min(0).max(MAX_DEBOUNCE_SECONDS).default(0).describe("Quiet-period seconds to batch messages from the same group, topic, and sender (0 disables; commands, buttons, and direct replies to the bot bypass it)."),
+  minIntervalSeconds: number3().int().min(0).max(MAX_MIN_INTERVAL_SECONDS).default(0).describe("Minimum trigger interval in seconds per group or topic (0 disables; commands, buttons, and direct replies to the bot bypass it)."),
+  muted: boolean4().default(false).describe("Mute Telegram (off by default). Stops delivering messages, commands, and buttons, stops recording context, clears buffers, and blocks proactive sends; dropped messages are not replayed when unmuted."),
+  directTrigger2: boolean4().default(false).describe("Trigger Telegram 2 on group messages without an @mention (off by default)."),
+  contextSize2: number3().int().min(0).max(MAX_CONTEXT_SIZE).default(0).describe("Number of recent undelivered group messages attached on trigger for Telegram 2 (0-50, default 0, memory only)."),
+  debounceSeconds2: number3().int().min(0).max(MAX_DEBOUNCE_SECONDS).default(0).describe("Quiet-period seconds to batch messages for Telegram 2 (0 disables)."),
+  minIntervalSeconds2: number3().int().min(0).max(MAX_MIN_INTERVAL_SECONDS).default(0).describe("Minimum trigger interval in seconds per group or topic for Telegram 2 (0 disables)."),
+  muted2: boolean4().default(false).describe("Mute Telegram 2 (off by default).")
 });
 var TELEGRAM_LEGACY_SETTING_KEYS = [
   "botToken",
@@ -26896,18 +27160,18 @@ function decodeTelegramCallbackData(data) {
     actionId: rest.slice(sep + 1)
   };
 }
-function renderCardToTelegramHtml(card) {
+function renderCardToTelegramHtml(card, t = defaultTranslate2) {
   const bodyLines = [card.title.trim()];
   if (card.body.trim()) {
     bodyLines.push("", card.body.trim());
   }
   if (card.actions.length === 0) {
-    bodyLines.push("", "\u8BF7\u5728 Mira \u4E2D\u5904\u7406\u3002");
+    bodyLines.push("", t("card.handleInMira"));
   }
   return renderOutboundTextToTelegramHtml(bodyLines.join(`
 `));
 }
-function buildTelegramCardKeyboard(card) {
+function buildTelegramCardKeyboard(card, t = defaultTranslate2) {
   const keyboard = new import_grammy.InlineKeyboard;
   let rowCount = 0;
   for (const action of card.actions) {
@@ -26921,7 +27185,7 @@ function buildTelegramCardKeyboard(card) {
   if (card.deepLink && (card.deepLink.startsWith("https://") || card.deepLink.startsWith("http://"))) {
     if (rowCount > 0)
       keyboard.row();
-    keyboard.url("\u5728 App \u4E2D\u6253\u5F00", card.deepLink);
+    keyboard.url(t("card.openInApp"), card.deepLink);
   }
   return keyboard;
 }
@@ -26929,13 +27193,13 @@ function createTelegramPlugin(options = {}) {
   const fetchFn = options.fetchImpl ?? fetch;
   return definePlugin({
     id: TELEGRAM_CHANNEL_ID,
-    name: "Telegram",
-    description: "\u8FDE\u63A5\u6700\u591A\u4E24\u4E2A\u72EC\u7ACB\u7684 Telegram Bot\uFF08telegram\u3001telegram-2\uFF09\uFF0C\u7ED1\u5B9A\u540E\u5373\u53EF\u8FDC\u7A0B\u4E0E Mira \u5BF9\u8BDD\u3001\u5BA1\u6279\u5361\u7247\u5E76\u63A5\u6536\u4EFB\u52A1\u901A\u77E5\u3002",
-    version: "0.2.0",
+    name: en_default.name,
+    description: en_default.description,
+    version: "0.3.0",
     author: "Mira",
     builtin: false,
     essential: false,
-    api: "^1",
+    api: "^1.1",
     requires: ["app"],
     extensionPoints: [
       CHANNEL_CONTRIBUTION_POINT,
@@ -26943,6 +27207,7 @@ function createTelegramPlugin(options = {}) {
       COMMAND_CONTRIBUTION_POINT
     ],
     readme: README_default,
+    locales: TELEGRAM_LOCALES,
     settings: telegramSettingsSchema,
     apply(ctx) {
       const app = ctx.service("app").forPlugin(TELEGRAM_CHANNEL_ID);
@@ -27602,7 +27867,7 @@ function createTelegramPlugin(options = {}) {
         };
         const forumTopics = new ForumTopicRouter(app.storage, () => {
           app.channels.notifyUpdated(slot.id);
-        }, slot.forumTopicsStorageKey);
+        }, slot.forumTopicsStorageKey, (key, params) => ctx.t(key, params));
         const sendInLane = async (bot, chatId, lane, send) => {
           const threadId = await forumTopics.threadFor(bot.api, chatId, lane);
           if (threadId === undefined)
@@ -27704,7 +27969,9 @@ function createTelegramPlugin(options = {}) {
             const isCommand = isTelegramCommandText(text);
             const addressed = isGroup ? !isAutoForward && (isBotMentionedInEntities(rawText, entities, ownBotId, ownBotUsername) || replyToSenderIsSelf) : true;
             const senderName = msg.from?.username ? `@${msg.from.username}` : [msg.from?.first_name, msg.from?.last_name].filter(Boolean).join(" ") || "Telegram User";
-            const contextSenderName = isAutoForward ? `\u9891\u9053\u300C${channelLabel ?? chatId}\u300D\uFF08\u81EA\u52A8\u8F6C\u53D1\uFF09` : isChannelIdentity ? `\u9891\u9053\u8EAB\u4EFD\u300C${channelLabel ?? msg.sender_chat.id}\u300D` : anonymousAdmin ? "\u7FA4\u533F\u540D\u7BA1\u7406\u5458" : senderName;
+            const contextSenderName = isAutoForward ? ctx.t("context.autoForward", { channel: channelLabel ?? chatId }) : isChannelIdentity ? ctx.t("context.channelIdentity", {
+              channel: channelLabel ?? String(msg.sender_chat.id)
+            }) : anonymousAdmin ? ctx.t("context.anonymousAdmin") : senderName;
             const timestamp = (msg.date ?? Math.floor(Date.now() / 1000)) * 1000;
             const lane = isGroup && msg.is_topic_message === true && msg.message_thread_id !== undefined ? await forumTopics.laneOf(chatId, msg.message_thread_id) : undefined;
             const threadId = isGroup && msg.is_topic_message === true && msg.message_thread_id !== undefined ? String(msg.message_thread_id) : undefined;
@@ -27844,7 +28111,7 @@ function createTelegramPlugin(options = {}) {
             const pressedAt = Date.now();
             const prevPress = recentCardPresses.get(pressKey);
             if (prevPress !== undefined && pressedAt - prevPress < CARD_PRESS_DEDUP_MS) {
-              await answer("\u5DF2\u5904\u7406\uFF0C\u65E0\u9700\u91CD\u590D\u64CD\u4F5C");
+              await answer(ctx.t("card.alreadyHandled"));
               return;
             }
             recentCardPresses.set(pressKey, pressedAt);
@@ -27854,12 +28121,15 @@ function createTelegramPlugin(options = {}) {
                   recentCardPresses.delete(k);
               }
             }
-            const label = findPressedButtonLabel(cq.message.reply_markup, cq.data) ?? "\u8BE5\u64CD\u4F5C";
-            await answer(`\u5DF2\u63D0\u4EA4\uFF1A${label}`);
+            const label = findPressedButtonLabel(cq.message.reply_markup, cq.data) ?? ctx.t("card.fallbackAction");
+            await answer(ctx.t("card.submitted", { label }));
             const originalText = "text" in cq.message ? cq.message.text : undefined;
             const terminalEdit = originalText === undefined ? gctx.api.editMessageReplyMarkup(cq.message.chat.id, cq.message.message_id, {
               reply_markup: { inline_keyboard: [] }
-            }) : gctx.api.editMessageText(cq.message.chat.id, cq.message.message_id, buildTerminalCardText(originalText, `\u2713 \u5DF2\u9009\u62E9\uFF1A${label} \xB7 ${formatClockHHmm(new Date(pressedAt))}`), { reply_markup: { inline_keyboard: [] } });
+            }) : gctx.api.editMessageText(cq.message.chat.id, cq.message.message_id, buildTerminalCardText(originalText, ctx.t("card.selected", {
+              label,
+              time: formatClockHHmm(new Date(pressedAt))
+            })), { reply_markup: { inline_keyboard: [] } });
             await terminalEdit.catch((err) => {
               const reason = sanitizeTelegramError(err, token);
               if (!/message is not modified/i.test(reason)) {
@@ -27890,14 +28160,14 @@ function createTelegramPlugin(options = {}) {
           await initialTokenReady;
           const entry = getOrCreateBot();
           if (!entry) {
-            const msg = `\u5C1A\u672A\u914D\u7F6E ${slot.name} Bot Token`;
+            const msg = ctx.t("error.tokenNotConfigured", { name: slot.name });
             updateStatus({ state: "disconnected", error: msg });
             return { ok: false, message: msg };
           }
           try {
             const me = await entry.bot.api.getMe();
             if (disposed || resolveToken() !== entry.token) {
-              return { ok: false, message: "Bot \u914D\u7F6E\u5DF2\u53D8\u66F4" };
+              return { ok: false, message: ctx.t("error.configChanged") };
             }
             const account = recordBotInfo(me);
             await syncBotProfile(entry.bot, entry.key);
@@ -27905,22 +28175,27 @@ function createTelegramPlugin(options = {}) {
             return {
               ok: true,
               account,
-              message: `\u5DF2\u8FDE\u63A5 ${slot.name} Bot\uFF1A${account}`
+              message: ctx.t("status.connectedBot", { name: slot.name, account })
             };
           } catch (err) {
             if (disposed || resolveToken() !== entry.token) {
-              return { ok: false, message: "Bot \u914D\u7F6E\u5DF2\u53D8\u66F4" };
+              return { ok: false, message: ctx.t("error.configChanged") };
             }
             const msg = sanitizeTelegramError(err, entry.token);
             updateStatus({ state: "error", error: msg });
             return { ok: false, message: msg };
           }
         };
-        const mutedError = () => `${slot.name} \u5DF2\u9759\u97F3`;
+        const mutedError = () => ctx.t("error.muted", { name: slot.name });
         const sendChunkedText = async (entry, chatId, text, format, opts) => {
           const chunks = buildTelegramOutboundChunks(text, format, renderMarkdownToTelegramHtml, renderPlainTextToTelegramHtml, TELEGRAM_SAFE_CHUNK_SIZE);
           if (chunks.length === 0) {
-            return { ok: false, target: chatId, error: "\u6D88\u606F\u5185\u5BB9\u4E3A\u7A7A" };
+            return {
+              ok: false,
+              target: chatId,
+              error: ctx.t("error.emptyMessage"),
+              empty: true
+            };
           }
           const replyId = opts.replyTo ? Number(opts.replyTo) : Number.NaN;
           const wantReply = Number.isInteger(replyId) && replyId > 0;
@@ -27994,14 +28269,18 @@ function createTelegramPlugin(options = {}) {
           if (!chatId) {
             return {
               ok: false,
-              error: "\u7F3A\u5C11\u76EE\u6807 Chat ID\uFF08\u8BF7\u5148\u7ED1\u5B9A\u79C1\u804A\u6216\u7FA4\u804A\uFF09"
+              error: ctx.t("error.missingTargetBind")
             };
           }
           const entry = getOrCreateBot();
           if (!entry) {
-            return { ok: false, target: chatId, error: `\u5C1A\u672A\u914D\u7F6E ${slot.name} Bot Token` };
+            return {
+              ok: false,
+              target: chatId,
+              error: ctx.t("error.tokenNotConfigured", { name: slot.name })
+            };
           }
-          const result = await sendChunkedText(entry, chatId, message.text, message.format, {
+          const { empty, ...result } = await sendChunkedText(entry, chatId, message.text, message.format, {
             lane: message.lane ?? "secretary",
             replyTo: message.replyTo,
             replyMarkup: message.replyMarkup
@@ -28014,7 +28293,7 @@ function createTelegramPlugin(options = {}) {
             } else {
               app.views.invalidate(TELEGRAM_PAGE_ID);
             }
-          } else if (result.error && result.error !== "\u6D88\u606F\u5185\u5BB9\u4E3A\u7A7A" && !disposed && resolveToken() === entry.token) {
+          } else if (result.error && !empty && !disposed && resolveToken() === entry.token) {
             updateStatus({ ...statusState, state: "error", error: result.error });
           }
           return result;
@@ -28030,19 +28309,23 @@ function createTelegramPlugin(options = {}) {
             };
           }
           if (!chatId) {
-            return { ok: false, error: "\u7F3A\u5C11\u76EE\u6807 Chat ID" };
+            return { ok: false, error: ctx.t("error.missingTarget") };
           }
           const entry = getOrCreateBot();
           if (!entry) {
-            return { ok: false, target: chatId, error: `\u5C1A\u672A\u914D\u7F6E ${slot.name} Bot Token` };
+            return {
+              ok: false,
+              target: chatId,
+              error: ctx.t("error.tokenNotConfigured", { name: slot.name })
+            };
           }
-          const keyboard = buildTelegramCardKeyboard(card);
+          const keyboard = buildTelegramCardKeyboard(card, (key, params) => ctx.t(key, params));
           const bodyLines = [card.title.trim()];
           if (card.body.trim())
             bodyLines.push("", card.body.trim());
           if (card.actions.length === 0)
-            bodyLines.push("", "\u8BF7\u5728 Mira \u4E2D\u5904\u7406\u3002");
-          const result = await sendChunkedText(entry, chatId, bodyLines.join(`
+            bodyLines.push("", ctx.t("card.handleInMira"));
+          const { empty: _empty, ...result } = await sendChunkedText(entry, chatId, bodyLines.join(`
 `), "plain", {
             lane: options?.lane ?? "secretary",
             replyMarkup: keyboard
@@ -28063,15 +28346,15 @@ function createTelegramPlugin(options = {}) {
           }
           const entry = getOrCreateBot();
           if (!entry) {
-            return { ok: false, error: `\u5C1A\u672A\u914D\u7F6E ${slot.name} Bot Token` };
+            return { ok: false, error: ctx.t("error.tokenNotConfigured", { name: slot.name }) };
           }
           const msgId = Number(messageRef);
           if (!Number.isInteger(msgId) || msgId <= 0) {
             return { ok: false, error: `Invalid Telegram message_id "${messageRef}"` };
           }
           const activeCard = options?.card;
-          const html = activeCard ? renderCardToTelegramHtml(activeCard) : renderOutboundTextToTelegramHtml(updatedText);
-          const keyboard = activeCard ? buildTelegramCardKeyboard(activeCard) : undefined;
+          const html = activeCard ? renderCardToTelegramHtml(activeCard, (key, params) => ctx.t(key, params)) : renderOutboundTextToTelegramHtml(updatedText);
+          const keyboard = activeCard ? buildTelegramCardKeyboard(activeCard, (key, params) => ctx.t(key, params)) : undefined;
           const replyMarkup = keyboard && keyboard.inline_keyboard.length > 0 ? keyboard : { inline_keyboard: [] };
           try {
             await entry.bot.api.editMessageText(target, msgId, html, {
@@ -28094,7 +28377,7 @@ function createTelegramPlugin(options = {}) {
           }
           const chatId = target.trim();
           if (!chatId) {
-            return { ok: false, error: "\u7F3A\u5C11\u76EE\u6807 Chat ID" };
+            return { ok: false, error: ctx.t("error.missingTarget") };
           }
           const msgId = Number(messageId);
           if (!Number.isInteger(msgId) || msgId <= 0) {
@@ -28102,18 +28385,21 @@ function createTelegramPlugin(options = {}) {
           }
           const entry = getOrCreateBot();
           if (!entry) {
-            return { ok: false, error: `\u5C1A\u672A\u914D\u7F6E ${slot.name} Bot Token` };
+            return { ok: false, error: ctx.t("error.tokenNotConfigured", { name: slot.name }) };
           }
           const plainTrimmed = sliceByCodeUnitsSafe((options?.format === "markdown" ? renderMarkdownToReadablePlain(text) : stripMiraDeepLinks(text)).trim(), TELEGRAM_MESSAGE_LIMIT)[0];
           if (!plainTrimmed) {
-            return { ok: false, error: "\u6D88\u606F\u5185\u5BB9\u4E3A\u7A7A" };
+            return { ok: false, error: ctx.t("error.emptyMessage") };
           }
           const renderedHtml = renderOutboundTextToTelegramHtml(text, options?.format);
           let useHtml = renderedHtml.length <= TELEGRAM_MESSAGE_LIMIT;
           let retriedRateLimit = false;
           for (;; ) {
             if (disposed || isMuted()) {
-              return { ok: false, error: isMuted() ? mutedError() : "\u63D2\u4EF6\u5DF2\u505C\u7528" };
+              return {
+                ok: false,
+                error: isMuted() ? mutedError() : ctx.t("error.pluginDisabled")
+              };
             }
             try {
               await entry.bot.api.editMessageText(chatId, msgId, useHtml ? renderedHtml : plainTrimmed, useHtml ? { parse_mode: "HTML" } : {});
@@ -28157,7 +28443,7 @@ function createTelegramPlugin(options = {}) {
             };
           }
           if (!chatId) {
-            return { ok: false, error: "\u7F3A\u5C11\u76EE\u6807 Chat ID" };
+            return { ok: false, error: ctx.t("error.missingTarget") };
           }
           const validated = validateOutboundImages(images);
           if (!validated.ok) {
@@ -28165,7 +28451,11 @@ function createTelegramPlugin(options = {}) {
           }
           const entry = getOrCreateBot();
           if (!entry) {
-            return { ok: false, target: chatId, error: `\u5C1A\u672A\u914D\u7F6E ${slot.name} Bot Token` };
+            return {
+              ok: false,
+              target: chatId,
+              error: ctx.t("error.tokenNotConfigured", { name: slot.name })
+            };
           }
           const lane = options?.lane ?? "secretary";
           const rawCaption = typeof options?.caption === "string" ? options.caption : "";
@@ -28297,8 +28587,12 @@ function createTelegramPlugin(options = {}) {
         const clearChat = async (target) => {
           await initialTokenReady;
           const entry = getOrCreateBot();
-          if (!entry)
-            return { ok: false, error: `\u5C1A\u672A\u914D\u7F6E ${slot.name} Bot Token` };
+          if (!entry) {
+            return {
+              ok: false,
+              error: ctx.t("error.tokenNotConfigured", { name: slot.name })
+            };
+          }
           const chatId = target.trim();
           await forumTopics.reset(entry.bot.api, chatId);
           const latest = latestMessageIdByChat.get(chatId) ?? 0;
@@ -28321,7 +28615,7 @@ function createTelegramPlugin(options = {}) {
             return {
               ok: false,
               received: 0,
-              message: `\u5C1A\u672A\u914D\u7F6E ${slot.name} Bot Token`
+              message: ctx.t("error.tokenNotConfigured", { name: slot.name })
             };
           }
           const prevOffset = await app.storage.get(slot.offsetKey) ?? 0;
@@ -28330,7 +28624,7 @@ function createTelegramPlugin(options = {}) {
               await entry.bot.init();
             }
             if (disposed || signal?.aborted || resolveToken() !== entry.token) {
-              return { ok: true, received: 0, message: "\u8F6E\u8BE2\u5DF2\u505C\u6B62" };
+              return { ok: true, received: 0, message: ctx.t("poll.stopped") };
             }
             const account = recordBotInfo(entry.bot.botInfo);
             await syncBotProfile(entry.bot, entry.key);
@@ -28364,7 +28658,7 @@ function createTelegramPlugin(options = {}) {
               await app.storage.set(slot.offsetKey, maxUpdateId);
             }
             if (disposed || signal?.aborted || resolveToken() !== entry.token) {
-              return { ok: true, received: 0, message: "\u8F6E\u8BE2\u5DF2\u505C\u6B62" };
+              return { ok: true, received: 0, message: ctx.t("poll.stopped") };
             }
             if (updates.length > 0) {
               app.views.invalidate(TELEGRAM_PAGE_ID);
@@ -28375,11 +28669,11 @@ function createTelegramPlugin(options = {}) {
             return {
               ok: true,
               received: updates.length,
-              message: updates.length > 0 ? `\u5DF2\u5904\u7406 ${updates.length} \u6761 ${slot.name} \u66F4\u65B0` : `\u6682\u65E0\u65B0\u7684 ${slot.name} \u6D88\u606F`
+              message: updates.length > 0 ? ctx.t("poll.received", { count: updates.length, name: slot.name }) : ctx.t("poll.empty", { name: slot.name })
             };
           } catch (err) {
             if (disposed || signal?.aborted || resolveToken() !== entry.token) {
-              return { ok: true, received: 0, message: "\u8F6E\u8BE2\u5DF2\u505C\u6B62" };
+              return { ok: true, received: 0, message: ctx.t("poll.stopped") };
             }
             const msg = sanitizeTelegramError(err, entry.token);
             updateStatus({ ...statusState, state: "error", error: msg });
@@ -28483,7 +28777,7 @@ function createTelegramPlugin(options = {}) {
               stopPollingLoop();
               updateStatus({
                 state: "error",
-                error: duplicateTokenMessage(conflict.name, slot.name)
+                error: duplicateTokenMessage((key, params) => ctx.t(key, params), conflict.name, slot.name)
               });
               return;
             }
@@ -28551,7 +28845,7 @@ function createTelegramPlugin(options = {}) {
           }
           const entry = getOrCreateBot();
           if (!entry) {
-            throw new Error(`\u5C1A\u672A\u914D\u7F6E ${slot.name} Bot Token`);
+            throw new Error(ctx.t("error.tokenNotConfigured", { name: slot.name }));
           }
           const combinedController = new AbortController;
           let abortedBySize = false;
@@ -28654,7 +28948,9 @@ function createTelegramPlugin(options = {}) {
         const provider = {
           id: slot.id,
           name: slot.name,
-          description: slot.description,
+          get description() {
+            return ctx.t(slot.descriptionKey);
+          },
           icon: "send",
           caps: {
             buttons: true,
@@ -28671,11 +28967,10 @@ function createTelegramPlugin(options = {}) {
             }
           },
           setup(language) {
-            const zh = language === "zh";
             return {
               configured: Boolean(resolveToken()),
               label: "Bot Token",
-              guide: slot.isPrimary ? zh ? "\u5728 Telegram \u5411 @BotFather \u53D1\u9001 /newbot \u521B\u5EFA\u673A\u5668\u4EBA\uFF0C\u5C06\u83B7\u5F97\u7684 Bot Token \u7C98\u8D34\u5230\u4E0B\u65B9\uFF08\u4EC5\u5B58\u5165\u7CFB\u7EDF\u94A5\u5319\u4E32\uFF0C\u4FDD\u5B58\u540E\u81EA\u52A8\u5F00\u542F\u6D88\u606F\u63A5\u6536\uFF09\u3002" : "Send /newbot to @BotFather in Telegram, then paste the Bot Token below. It is stored only in your system keychain and polling starts automatically." : zh ? "\u4E3A\u300CTelegram 2\u300D\u521B\u5EFA\u53E6\u4E00\u4E2A\u72EC\u7ACB\u7684\u673A\u5668\u4EBA\uFF1A\u5728 Telegram \u5411 @BotFather \u53D1\u9001 /newbot\uFF0C\u5C06\u65B0\u7684 Bot Token \u7C98\u8D34\u5230\u4E0B\u65B9\uFF08\u987B\u4E0E Telegram \u4F7F\u7528\u4E0D\u540C\u673A\u5668\u4EBA\uFF0C\u4EC5\u5B58\u5165\u7CFB\u7EDF\u94A5\u5319\u4E32\uFF0C\u4FDD\u5B58\u540E\u81EA\u52A8\u5F00\u542F\u6D88\u606F\u63A5\u6536\uFF09\u3002" : "Create a separate bot for Telegram 2 by sending /newbot to @BotFather, then paste its Bot Token below. Must be a different bot than Telegram; stored only in your system keychain and polling starts automatically.",
+              guide: lookupTelegramMessage(language, slot.isPrimary ? "setup.guide.primary" : "setup.guide.secondary"),
               placeholder: "123456789:ABCdefGHIjklMNOpqrSTUvwxYZ",
               saveCommand: `${slot.commandDomain}.setToken`,
               clearCommand: `${slot.commandDomain}.clearToken`
@@ -28703,7 +28998,7 @@ function createTelegramPlugin(options = {}) {
           },
           async listTargets() {
             const { peerId, chatType } = await resolveBinding();
-            const label = chatType === "group" ? "\u5DF2\u7ED1\u5B9A\u7FA4\u804A" : "\u5DF2\u7ED1\u5B9A\u79C1\u804A";
+            const label = ctx.t(chatType === "group" ? "target.group" : "target.private");
             return peerId ? [{ id: peerId, name: `${label} (${peerId})` }] : [];
           }
         };
@@ -28714,7 +29009,9 @@ function createTelegramPlugin(options = {}) {
             slot: UI_PAGE_CONTRIBUTION_POINT,
             scope: "global",
             title: "Telegram",
-            description: "\u53D1\u9001 Telegram \u6D88\u606F\u5E76\u67E5\u770B\u901A\u9053\u52A8\u6001",
+            get description() {
+              return ctx.t("page.description");
+            },
             icon: "send",
             order: 30,
             async render() {
@@ -28728,21 +29025,23 @@ function createTelegramPlugin(options = {}) {
                 blocks.push({
                   type: "notice",
                   tone: "warning",
-                  title: "\u5C1A\u672A\u914D\u7F6E Telegram Bot Token",
-                  message: "\u8BF7\u5728\u300C\u8BBE\u7F6E \u2192 \u8FDC\u7A0B\u8BBF\u95EE\u4E0E\u8BBE\u5907\u300D\u914D\u7F6E\u4ECE @BotFather \u83B7\u53D6\u7684 Bot Token \u5E76\u751F\u6210\u7ED1\u5B9A\u7801\uFF0C\u7ED1\u5B9A\u672C\u4EBA\u79C1\u804A\u6216\u7FA4\u804A\uFF08\u6216\u8FD0\u884C mira telegram setToken --key-stdin\uFF09\u3002"
+                  title: ctx.t("page.notice.noTokenTitle"),
+                  message: ctx.t("page.notice.noTokenMessage")
                 });
               }
               blocks.push({
                 type: "key-value",
-                title: "\u901A\u9053\u72B6\u6001",
+                title: ctx.t("page.status.title"),
                 entries: [
                   {
-                    label: "\u8FDE\u63A5\u72B6\u6001",
-                    value: statusState.state === "connected" ? "\u5DF2\u5C31\u7EEA" : statusState.state === "error" ? `\u5F02\u5E38\uFF1A${statusState.error ?? "\u672A\u77E5\u9519\u8BEF"}` : "\u672A\u914D\u7F6E"
+                    label: ctx.t("page.status.connectionLabel"),
+                    value: statusState.state === "connected" ? ctx.t("page.status.connected") : statusState.state === "error" ? ctx.t("page.status.error", {
+                      error: statusState.error ?? ctx.t("error.unknown")
+                    }) : ctx.t("page.status.disconnected")
                   },
                   {
-                    label: "Bot \u8D26\u53F7",
-                    value: statusState.account ?? (hasToken ? "\u70B9\u51FB\u300C\u6D4B\u8BD5\u8FDE\u63A5\u300D\u9A8C\u8BC1" : "\u672A\u8FDE\u63A5"),
+                    label: ctx.t("page.status.accountLabel"),
+                    value: statusState.account ?? ctx.t(hasToken ? "page.status.unverified" : "page.status.notConnected"),
                     mono: true
                   }
                 ]
@@ -28755,15 +29054,17 @@ function createTelegramPlugin(options = {}) {
               if (showSecondary && secondary && secondaryStatus) {
                 blocks.push({
                   type: "key-value",
-                  title: `${secondary.slot.name} \u901A\u9053\u72B6\u6001`,
+                  title: ctx.t("page.status.secondaryTitle", { name: secondary.slot.name }),
                   entries: [
                     {
-                      label: "\u8FDE\u63A5\u72B6\u6001",
-                      value: secondaryStatus.state === "connected" ? "\u5DF2\u5C31\u7EEA" : secondaryStatus.state === "error" ? `\u5F02\u5E38\uFF1A${secondaryStatus.error ?? "\u672A\u77E5\u9519\u8BEF"}` : "\u672A\u914D\u7F6E"
+                      label: ctx.t("page.status.connectionLabel"),
+                      value: secondaryStatus.state === "connected" ? ctx.t("page.status.connected") : secondaryStatus.state === "error" ? ctx.t("page.status.error", {
+                        error: secondaryStatus.error ?? ctx.t("error.unknown")
+                      }) : ctx.t("page.status.disconnected")
                     },
                     {
-                      label: "Bot \u8D26\u53F7",
-                      value: secondaryStatus.account ?? (secondaryHasToken ? "\u70B9\u51FB\u300C\u6D4B\u8BD5\u8FDE\u63A5\u300D\u9A8C\u8BC1" : "\u672A\u8FDE\u63A5"),
+                      label: ctx.t("page.status.accountLabel"),
+                      value: secondaryStatus.account ?? ctx.t(secondaryHasToken ? "page.status.unverified" : "page.status.notConnected"),
                       mono: true
                     }
                   ]
@@ -28771,15 +29072,18 @@ function createTelegramPlugin(options = {}) {
               }
               blocks.push({
                 type: "list",
-                title: "\u6700\u8FD1\u6D88\u606F\u8BB0\u5F55",
-                emptyMessage: "\u6682\u65E0\u6536\u53D1\u8BB0\u5F55",
+                title: ctx.t("page.messages.title"),
+                emptyMessage: ctx.t("page.messages.empty"),
                 items: recent.slice().reverse().map((m) => ({
                   id: m.id,
                   title: m.text,
-                  subtitle: m.direction === "inbound" ? `\u6765\u81EA ${m.senderName ?? "Telegram"} \xB7 Chat ${m.target}` : `\u53D1\u9001\u81F3 Chat ${m.target}`,
+                  subtitle: m.direction === "inbound" ? ctx.t("page.messages.from", {
+                    sender: m.senderName ?? "Telegram",
+                    target: m.target
+                  }) : ctx.t("page.messages.to", { target: m.target }),
                   badges: [
                     {
-                      label: m.direction === "inbound" ? "\u6536\u5230" : "\u53D1\u51FA",
+                      label: ctx.t(m.direction === "inbound" ? "page.messages.inbound" : "page.messages.outbound"),
                       tone: m.direction === "inbound" ? "brand" : "success"
                     }
                   ],
@@ -28793,15 +29097,18 @@ function createTelegramPlugin(options = {}) {
                 });
                 blocks.push({
                   type: "list",
-                  title: `${secondary.slot.name} \u6700\u8FD1\u6D88\u606F\u8BB0\u5F55`,
-                  emptyMessage: "\u6682\u65E0\u6536\u53D1\u8BB0\u5F55",
+                  title: ctx.t("page.messages.secondaryTitle", { name: secondary.slot.name }),
+                  emptyMessage: ctx.t("page.messages.empty"),
                   items: secondaryRecent.slice().reverse().map((m) => ({
                     id: m.id,
                     title: m.text,
-                    subtitle: m.direction === "inbound" ? `\u6765\u81EA ${m.senderName ?? secondary.slot.name} \xB7 Chat ${m.target}` : `\u53D1\u9001\u81F3 Chat ${m.target}`,
+                    subtitle: m.direction === "inbound" ? ctx.t("page.messages.from", {
+                      sender: m.senderName ?? secondary.slot.name,
+                      target: m.target
+                    }) : ctx.t("page.messages.to", { target: m.target }),
                     badges: [
                       {
-                        label: m.direction === "inbound" ? "\u6536\u5230" : "\u53D1\u51FA",
+                        label: ctx.t(m.direction === "inbound" ? "page.messages.inbound" : "page.messages.outbound"),
                         tone: m.direction === "inbound" ? "brand" : "success"
                       }
                     ],
@@ -28811,18 +29118,18 @@ function createTelegramPlugin(options = {}) {
               }
               return {
                 title: "Telegram",
-                subtitle: statusState.account ? `Bot ${statusState.account} \xB7 \u6D88\u606F\u4E0E\u8FDC\u7A0B\u63A7\u5236\u901A\u9053` : "Telegram Bot \u6D88\u606F\u4E0E\u8FDC\u7A0B\u63A7\u5236\u901A\u9053",
+                subtitle: statusState.account ? ctx.t("page.subtitle.connected", { account: statusState.account }) : ctx.t("page.subtitle.default"),
                 headerActions: [
                   {
                     id: "test-connection",
-                    label: "\u6D4B\u8BD5\u8FDE\u63A5",
+                    label: ctx.t("page.action.testConnection"),
                     icon: "globe",
                     variant: "default",
                     disabled: !hasToken
                   },
                   {
                     id: "poll-now",
-                    label: "\u62C9\u53D6\u6D88\u606F",
+                    label: ctx.t("page.action.pollNow"),
                     icon: "refresh-cw",
                     variant: "default",
                     disabled: !hasToken
@@ -28830,20 +29137,24 @@ function createTelegramPlugin(options = {}) {
                   ...showSecondary && secondaryHasToken ? [
                     {
                       id: "test-connection-2",
-                      label: `\u6D4B\u8BD5 ${secondary.slot.name}`,
+                      label: ctx.t("page.action.testSecondary", {
+                        name: secondary.slot.name
+                      }),
                       icon: "globe",
                       variant: "default"
                     },
                     {
                       id: "poll-now-2",
-                      label: `\u62C9\u53D6 ${secondary.slot.name}`,
+                      label: ctx.t("page.action.pollSecondary", {
+                        name: secondary.slot.name
+                      }),
                       icon: "refresh-cw",
                       variant: "default"
                     }
                   ] : [],
                   {
                     id: "open-settings",
-                    label: "\u8BBE\u7F6E",
+                    label: ctx.t("page.action.settings"),
                     icon: "settings",
                     variant: "ghost"
                   }
@@ -28878,7 +29189,11 @@ function createTelegramPlugin(options = {}) {
               if (actionId === "test-connection-2" || actionId === "poll-now-2") {
                 const secondary = runtimes.find((r) => !r.slot.isPrimary);
                 if (!secondary) {
-                  return { ok: false, message: "\u672A\u627E\u5230\u7B2C\u4E8C\u4E2A Telegram \u6E20\u9053", tone: "warning" };
+                  return {
+                    ok: false,
+                    message: ctx.t("page.action.secondaryNotFound"),
+                    tone: "warning"
+                  };
                 }
                 const res = actionId === "test-connection-2" ? await secondary.testConnection() : await secondary.pollUpdates(0);
                 return {
@@ -28890,7 +29205,11 @@ function createTelegramPlugin(options = {}) {
               if (actionId === "send") {
                 const text = String(payload.text ?? "").trim();
                 if (!text) {
-                  return { ok: false, message: "\u8BF7\u8F93\u5165\u6D88\u606F\u5185\u5BB9", tone: "warning" };
+                  return {
+                    ok: false,
+                    message: ctx.t("page.action.enterMessage"),
+                    tone: "warning"
+                  };
                 }
                 const target = typeof payload.target === "string" && payload.target.trim().length > 0 ? payload.target.trim() : undefined;
                 const res = await app.channels.send(TELEGRAM_CHANNEL_ID, {
@@ -28899,13 +29218,13 @@ function createTelegramPlugin(options = {}) {
                 });
                 return {
                   ok: res.ok,
-                  message: res.ok ? "\u6D88\u606F\u5DF2\u53D1\u9001\u81F3 Telegram" : res.error ?? "\u53D1\u9001\u5931\u8D25",
+                  message: res.ok ? ctx.t("page.action.sent") : res.error ?? ctx.t("page.action.sendFailed"),
                   tone: res.ok ? "success" : "danger"
                 };
               }
               return {
                 ok: false,
-                message: `\u672A\u77E5\u64CD\u4F5C\uFF1A${actionId}`,
+                message: ctx.t("page.action.unknown", { actionId }),
                 tone: "warning"
               };
             }
@@ -28958,7 +29277,7 @@ function createTelegramPlugin(options = {}) {
             if (preConflict) {
               return {
                 ok: false,
-                message: duplicateTokenMessage(preConflict.name, slot.name)
+                message: duplicateTokenMessage((key, params) => ctx.t(key, params), preConflict.name, slot.name)
               };
             }
             const apiRoot = normalizeBaseUrl(ctx.config.apiBaseUrl);
@@ -28983,7 +29302,7 @@ function createTelegramPlugin(options = {}) {
             if (conflict) {
               return {
                 ok: false,
-                message: duplicateTokenMessage(conflict.name, slot.name)
+                message: duplicateTokenMessage((key, params) => ctx.t(key, params), conflict.name, slot.name)
               };
             }
             const prevToken = cachedSecretToken;
@@ -29024,7 +29343,7 @@ function createTelegramPlugin(options = {}) {
             return {
               ok: true,
               account,
-              message: `\u5DF2\u8FDE\u63A5 ${slot.name} Bot\uFF1A${account}`
+              message: ctx.t("status.connectedBot", { name: slot.name, account })
             };
           }
         };
@@ -29150,7 +29469,7 @@ function createTelegramPlugin(options = {}) {
                     stopPollingLoop();
                     updateStatus({
                       state: "error",
-                      error: duplicateTokenMessage(conflict.name, slot.name)
+                      error: duplicateTokenMessage((key, params) => ctx.t(key, params), conflict.name, slot.name)
                     });
                     return;
                   }
