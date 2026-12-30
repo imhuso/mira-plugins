@@ -83,11 +83,11 @@ export class ForumTopicRouter {
   constructor(
     private readonly storage: ForumTopicStorage,
     private readonly onHintChange: (hint: string | undefined) => void,
+    private readonly storageKey: string = FORUM_TOPICS_STORAGE_KEY,
   ) {}
 
-  /** Thread for `lane`, creating the chat's topics on first use; `undefined` = main conversation. */
-  async threadFor(api: ForumTopicApi, chatId: string, lane: ChannelLane): Promise<number | undefined> {
-    await this.ensure(api, chatId, false);
+  /** Stored thread for `lane`; never creates topics on its own. `undefined` = main conversation. */
+  async threadFor(_api: ForumTopicApi, chatId: string, lane: ChannelLane): Promise<number | undefined> {
     return (await this.load())[chatId]?.[lane];
   }
 
@@ -97,7 +97,7 @@ export class ForumTopicRouter {
     const lanes = store[chatId];
     if (lanes?.[lane] === undefined) return undefined;
     delete lanes[lane];
-    await this.storage.set(FORUM_TOPICS_STORAGE_KEY, store);
+    await this.storage.set(this.storageKey, store);
     await this.createMissing(api, chatId);
     return store[chatId]?.[lane];
   }
@@ -130,14 +130,16 @@ export class ForumTopicRouter {
   }
 
   /**
-   * `/clear` for forum chats: deletes every lane topic with all its messages (no 48h limit) and
-   * creates fresh empty ones. Topics Telegram already lost are just recreated.
+   * `/clear` for forum chats: deletes every existing lane topic with all its messages (no 48h
+   * limit) and creates fresh empty ones. Chats with no mapped topics are left untouched so
+   * `/clear` never creates topics before Core asks via `syncTopics`.
    */
   async reset(api: ForumTopicApi, chatId: string): Promise<void> {
+    const store = await this.load();
+    const lanes = store[chatId];
+    if (!lanes || !CHANNEL_LANES.some((lane) => lanes[lane] !== undefined)) return;
     await this.ensure(api, chatId, false);
     if (this.forumChats.get(chatId) !== true) return;
-    const store = await this.load();
-    const lanes = store[chatId] ?? {};
     for (const lane of CHANNEL_LANES) {
       const threadId = lanes[lane];
       if (threadId === undefined) continue;
@@ -149,7 +151,7 @@ export class ForumTopicRouter {
       }
       delete lanes[lane];
     }
-    await this.storage.set(FORUM_TOPICS_STORAGE_KEY, store);
+    await this.storage.set(this.storageKey, store);
     await this.createMissing(api, chatId);
   }
 
@@ -179,7 +181,7 @@ export class ForumTopicRouter {
       const store = await this.load();
       if (store[chatId]) {
         delete store[chatId];
-        await this.storage.set(FORUM_TOPICS_STORAGE_KEY, store);
+        await this.storage.set(this.storageKey, store);
       }
       this.setHint(undefined);
       return;
@@ -236,7 +238,7 @@ export class ForumTopicRouter {
         break;
       }
     }
-    if (created) await this.storage.set(FORUM_TOPICS_STORAGE_KEY, store);
+    if (created) await this.storage.set(this.storageKey, store);
     this.setHint(failed ? TOPICS_NO_RIGHTS_HINT : undefined);
   }
 
@@ -266,7 +268,7 @@ export class ForumTopicRouter {
       }
     }
     if (!missing) return;
-    await this.storage.set(FORUM_TOPICS_STORAGE_KEY, await this.load());
+    await this.storage.set(this.storageKey, await this.load());
     await this.createMissing(api, chatId);
   }
 
@@ -278,7 +280,7 @@ export class ForumTopicRouter {
 
   private async load(): Promise<TopicStore> {
     if (!this.store) {
-      const raw = await this.storage.get<unknown>(FORUM_TOPICS_STORAGE_KEY);
+      const raw = await this.storage.get<unknown>(this.storageKey);
       this.store = parseTopicStore(raw);
     }
     return this.store;

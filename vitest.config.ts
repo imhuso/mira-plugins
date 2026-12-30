@@ -2,6 +2,9 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { defineConfig } from "vitest/config";
 
+// MIRA_ROOT tests against another Mira checkout than the one linked at `.mira`.
+const miraRoot = path.resolve(import.meta.dirname, process.env.MIRA_ROOT ?? ".mira");
+
 export default defineConfig({
   plugins: [
     {
@@ -18,7 +21,7 @@ export default defineConfig({
     alias: [
       {
         find: /^@mira\/([a-z-]+)$/,
-        replacement: `${path.resolve(import.meta.dirname, ".mira/packages")}/$1/src/index.ts`,
+        replacement: `${miraRoot}/packages/$1/src/index.ts`,
       },
     ],
   },

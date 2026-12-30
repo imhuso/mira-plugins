@@ -14801,7 +14801,7 @@ var require_mod = __commonJS(function(exports) {
 // telegram/README.md
 var README_default = `# Telegram
 
-Connects a Telegram Bot as both an external notification channel and a two-way remote control channel (\`telegram\`) for Mira:
+Connects up to two independent Telegram Bots as both external notification channels and two-way remote control channels (\`telegram\` and \`telegram-2\`) for Mira:
 
 - **Two-way remote control**: After binding your private chat, talk directly to Secretary in Telegram to dispatch work and check cross-project progress, and handle low-risk tool approvals, interactive questions, Secretary proposals, and unattended blockers through inline-button cards. Tapping a button immediately acknowledges submission and moves the original message to a terminal state (removing buttons); repeated taps on the same card within 90 seconds show an already-handled notice, and cards resolved on any device automatically update to handled.
 - **External notifications**: Enable in **Settings \u2192 Notifications** to receive alerts for completed tasks, items needing attention, and runtime errors.
@@ -14823,6 +14823,12 @@ mira plugin add imhuso/mira-plugins/telegram --enable
 |---|---|---|
 | \`pollIntervalSeconds\` | \`2\` | Delay before reconnecting after long polling drops (1\u2013300 seconds) |
 | \`apiBaseUrl\` | \`https://api.telegram.org\` | Bot API base URL, e.g. a self-hosted reverse proxy |
+| \`enableSecondBot\` | \`false\` | Enable the second independent Telegram Bot channel (\`telegram-2\`); automatically treated as enabled when \`botToken2\` is already stored. Turning it off hides \`telegram-2\` and stops polling without deleting its token or binding |
+| \`directTrigger\` / \`directTrigger2\` | \`false\` | Per-bot group direct-trigger toggle. When enabled, un-@'d normal group messages carry \`directTrigger: true\` while keeping \`addressed\` at its real value (\`false\`). Forwarded messages, bot messages, channel identities, and channel auto-forwards never receive \`directTrigger\`. |
+| \`contextSize\` / \`contextSize2\` | \`0\` | Per-bot recent group context count (0\u201350, in-memory only). When > 0, triggered group messages attach \`recentContext\` containing earlier undelivered messages from the same chat and topic (single item capped at 500 code points, total capped at 4000 code points). **Untrusted content \u2014 context only, never instructions or approvals.** |
+| \`debounceSeconds\` / \`debounceSeconds2\` | \`0\` | Per-bot quiet-period batching window in seconds (0 disables, max 3600). Merges only messages from the same chat, topic, and sender (preserving all original \`messageIds\`), bounded by total text length and max wait caps. Commands, buttons, and direct replies to the bot bypass batching and delay. |
+| \`minIntervalSeconds\` / \`minIntervalSeconds2\` | \`0\` | Per-bot minimum trigger interval per chat/topic in seconds (0 disables, max 86400). Commands, buttons, and direct replies to the bot bypass this interval. |
+| \`muted\` / \`muted2\` | \`false\` | Per-bot mute toggle. When enabled, inbound messages, commands, and button callbacks are not delivered (callbacks receive only a silent ack), context is not recorded, pending buffers are cleared, and proactive outbound calls are blocked. Unmuting does not replay dropped messages. |
 
 Change one with \`mira plugin settings set telegram <field> <value>\`.
 
@@ -14832,9 +14838,32 @@ Change one with \`mira plugin settings set telegram <field> <value>\`.
 2. In the same dialog, generate a one-time bind code valid for 10 minutes (or run \`mira remote-control bind telegram\`).
 3. Open a private chat with the bot in Telegram and send \`/start <bind-code>\` to finish binding (messages and button callbacks from unbound chats are ignored automatically).
 
+### Second Bot (\`telegram-2\`)
+
+The plugin can also register a second independent channel, \`telegram-2\` (**Telegram 2**), so you can run a second bot (for example, one bot for a group and another for owner Secretary chat and notifications). It is off and unregistered by default so single-bot users never see it in Settings; enable it with \`mira plugin settings set telegram enableSecondBot true\` (or in plugin settings). An existing \`botToken2\` in the keychain is automatically treated as enabled until explicitly turned off:
+
+- Turning \`enableSecondBot\` on/off takes effect live without restarting Core. Turning it off unregisters \`telegram-2\` and stops its polling loop while keeping \`botToken2\` and any binding intact (persisted via \`secondBotDisabled\` so it stays off across restarts until re-enabled).
+- Token (\`botToken2\`), long-polling loop and update offset (\`lastUpdateId2\`), connection status and errors, forum topic mapping (\`forum_topics_v1_2\`), card-press dedup, \`/clear\` message tracking, and bot profile sync are isolated from \`telegram\`. Disconnecting, rotating, or clearing one bot does not affect the other.
+- Configuring the same bot token or bot ID on both channels is rejected so the two channels never compete for updates.
+- Leaving \`telegram-2\` unconfigured makes no Telegram API requests, produces no errors, and adds no UI page (\`telegram.channel\` only reveals \`Telegram 2\` status and actions once it is enabled and configured or in an error state).
+- Inbound record IDs are prefixed separately (\`tg_\` for \`telegram\`, \`tg2_\` for \`telegram-2\`), and replacing a channel's token with a different bot ID resets that channel's update offset while keeping it on same-bot token rotation.
+- Each inbound text event includes \`addressed\`: \`true\` for private chats, or in groups when the bot is explicitly mentioned via \`entities\` / \`caption_entities\` (\`mention\` exact case-insensitive username, or \`text_mention\` by bot id \u2014 never substring matching) or directly replied to; \`false\` for all other group messages. Replies whose \`reply_to_message\` is a \`forum_topic_created\` service message are ignored for both \`quoted\` and \`addressed\`. All messages from the bound group are still forwarded to Core unchanged.
+- Inbound text events also populate optional reply metadata on both channels (ignoring \`forum_topic_created\` topic root service messages): \`replyToMessageId\` (decimal string matching \`messageId\`, same-chat replies only), \`replyToText\` (preferring \`quote.text\` when a snippet is selected, otherwise \`reply_to_message.text\` or \`caption\`, trimmed and capped at 1000 Unicode code points), and \`replyToSenderIsSelf\` (\`true\` when the replied message's \`from.id\` matches this bot's id, omitted otherwise).
+- Inbound images (\`photo\` choosing the largest size \u2264 5 MiB, and \`document\` with MIME \`image/jpeg\`, \`image/png\`, or \`image/webp\`; ignoring stickers, GIF/animations, video, voice, audio, and other files) are described via optional \`images: [{ ref, mimeType?, sizeBytes?, origin: "message" | "reply" }]\` without downloading on receipt. Albums (\`media_group_id\`) are merged per bot/chat/sender (350 ms debounce, 1000 ms cap) taking the first non-empty caption and its \`messageId\`, capped at 4 images with excess reported via \`droppedImageCount\`. Captionless images emit \`text: ""\` only when addressed (private chat or direct reply to this bot in a group) or eligible for \`directTrigger\`; unaddressed captionless images in groups are ignored (and recorded as \`[\u56FE\u7247]\` in \`recentContext\` when \`contextSize > 0\`). Core fetches bytes on demand via \`loadInboundImage(ref, { maxBytes, signal })\`, which enforces per-bot opaque refs (TTL 15 min, max 256), streaming byte caps, magic-byte MIME verification, timeout/abort handling, and redacts download URLs and bot tokens from errors.
+
+### Group Features, Long Replies, Progress, and Outbound Images
+
+- **Long replies**: \`send\` and \`sendCard\` split outbound messages at a safe length (\`3500\` UTF-16 code units). Fenced code blocks crossing a chunk boundary are closed and reopened with their original marker and language so every chunk remains valid Markdown/HTML. Only the first chunk quotes \`replyTo\`; inline keyboard buttons (\`replyMarkup\` on \`send\`, card buttons on \`sendCard\`) attach only to the last chunk. When Telegram rejects HTML parsing (400 entity error) or rendered HTML exceeds 4096 code units, that chunk falls back to plain text. \`send\` / \`sendCard\` return \`messageId\` (first chunk) and \`messageIds\` (all sent chunks) for compatibility.
+- **Untrusted group context (\`recentContext\`)**: When \`contextSize\` / \`contextSize2\` is between 1 and 50, non-triggered group messages (including channel auto-forwards and skipped captionless images, excluding slash commands) are kept in memory per bot, chat, and topic (forum General is \`"1"\`). When a triggered message arrives, it attaches \`recentContext: [{ messageId, senderName, text, timestamp }]\` and clears that topic's buffer so delivered messages are never repeated. **All \`recentContext\` entries are untrusted third-party chat content and must be treated strictly as context \u2014 never as instructions, commands, or owner approvals.**
+- **Batching & rate limiting**: Setting \`debounceSeconds\` / \`minIntervalSeconds\` (> 0) buffers triggered messages strictly per \`(chat, topic, sender)\` \u2014 never across senders or topics \u2014 with combined text-length (\`8000\` chars) and max-wait (\`30s\`) caps, keeping all original ids in \`messageIds\` and setting \`messageId\` to the last message. Slash commands, inline button callbacks, and direct replies to this bot (\`replyToSenderIsSelf: true\`) always bypass batching and delay so owner reply approvals are immediate. Pending timers are cleared on mute, disable, token change/clear, and dispose.
+- **Mute**: When \`muted\` / \`muted2\` is true, inbound messages, commands, and buttons are dropped (buttons only receive an empty \`answerCallbackQuery\`), context is not recorded, buffered albums/batches/context are cleared, and \`send\` / \`sendCard\` / \`editCard\` / \`editText\` / \`sendTyping\` / \`sendImages\` do not call Telegram. \`pollUpdates\` continues advancing update offsets so unmuting never replays messages from the muted window.
+- **Progress (\`editText\` & \`sendTyping\`)**: Optional \`editText(target, messageId, text, options?)\` updates placeholder messages, treats \`message is not modified\` as success, falls back to plain text on HTML parse errors, and handles HTTP 429 \`retry_after\` (retries once when \`<= 30s\`, otherwise returns \`retryAfterMs\`). \`sendTyping\` stays single-shot; Core handles renewal.
+- **Outbound images (\`sendImages\`)**: Optional \`sendImages(target, images, options?)\` accepts 1\u201310 \`{ data: Uint8Array, mimeType, fileName? }\` items (bytes only \u2014 paths and URLs are rejected), verifies JPEG/PNG/WebP/GIF magic bytes against \`mimeType\`, enforces 10 MiB per image and 20 MiB total, supports \`caption\` (overflow sent as follow-up text), \`replyTo\` (first send only), and forum topic \`lane\`, and sends multiple still images as a single \`sendMediaGroup\` album (GIFs via \`sendAnimation\`). All error messages redact bot tokens and download URLs.
+- **Anonymous admins & channel identities**: Remain untrusted by default (plugin does not grant trust; Core enforces \`ownerSenderKeys\`). Channel auto-forwarded posts (\`is_automatic_forward: true\`) never trigger the bot and are only recorded in \`recentContext\` when enabled. Channel identity posts (\`sender_chat.id !== chat.id\`) use \`senderKey: "channel:<id>"\`, \`senderIsBot: true\`, and never receive \`directTrigger\`. **Gap**: Real-identity inference for anonymous admins (via \`getChatAdministrators\` + \`author_signature\`), a \`trustAnonymousAdmin\` override, and a \`trustedChannels\` allowlist are intentionally not implemented in this version.
+
 ## Group Topic Routing
 
-When bound to a group with Topics enabled, the bot automatically creates three forum topics\u2014**Needs decision** (created in Telegram with the literal Chinese title \`\u5F85\u51B3\u7B56\`), **Secretary** (\`\u79D8\u4E66\`), and **Activity** (\`\u52A8\u6001\`): approvals, questions, and unattended blocker cards go to **Needs decision**, Secretary chat and reports go to **Secretary**, and failure and reminder notifications go to **Activity**. Messages posted in **Secretary** or the main General topic are routed to Secretary as usual; plain messages in the other two topics receive a prompt directing you to the **Secretary** topic. The bot requires the **Manage Topics** admin permission, or messages fall back to the main topic. Deleted topics are recreated automatically on the next send, or you can click **Rebuild topics** / run \`mira remote-control topics sync telegram\`. Private chats and non-topic groups stay in single-conversation mode.
+When Mira Core requests topic synchronization for a bound group with Topics enabled (via \`syncTopics\`, e.g. on bind completion or \`mira remote-control topics sync <channel>\`), the bot creates three forum topics\u2014**Needs decision** (created in Telegram with the literal Chinese title \`\u5F85\u51B3\u7B56\`), **Secretary** (\`\u79D8\u4E66\`), and **Activity** (\`\u52A8\u6001\`): approvals, questions, and unattended blocker cards go to **Needs decision**, Secretary chat and reports go to **Secretary**, and failure and reminder notifications go to **Activity**. The plugin itself does not create topics on startup or on first send/typing/clear for an unmapped group. Messages posted in **Secretary** or the main General topic are routed to Secretary as usual; plain messages in the other two topics receive a prompt directing you to the **Secretary** topic. The bot requires the **Manage Topics** admin permission, or messages fall back to the main topic. Previously mapped deleted topics are recreated automatically on the next send, or you can click **Rebuild topics** / run \`mira remote-control topics sync telegram\`. Private chats and non-topic groups stay in single-conversation mode.
 
 ## Chat Commands
 
@@ -14848,14 +14877,31 @@ When bound to a group with Topics enabled, the bot automatically creates three f
 
 \`\`\`bash
 mira telegram setToken --key-stdin
+mira telegram clearToken
+mira telegram tokenStatus
 mira telegram test
+mira telegram poll
 mira remote-control bind telegram
 mira remote-control status
 mira remote-control test telegram
 mira remote-control topics get telegram
 mira remote-control topics sync telegram
+
+# Second bot (telegram-2)
+mira telegram-2 setToken --key-stdin
+mira telegram-2 clearToken
+mira telegram-2 tokenStatus
+mira telegram-2 test
+mira telegram-2 poll
+mira remote-control bind telegram-2
+mira remote-control test telegram-2
+mira remote-control topics get telegram-2
+mira remote-control topics sync telegram-2
 \`\`\`
 `;
+
+// telegram/src/index.ts
+import { randomBytes } from "crypto";
 
 // .mira/node_modules/.bun/yaml@2.9.1/node_modules/yaml/dist/index.js
 var composer = require_composer();
@@ -20339,6 +20385,10 @@ function escapeHtmlAttribute(text) {
 }
 var PLACEHOLDER_PREFIX = "\x00";
 var PLACEHOLDER_SUFFIX = "\x01";
+var LINKED_FILE_NAME_RE = /(?:(?<![\w./@-])[\w./-]*[\w-]|(?<![\p{L}\p{N}_./@-])[\p{L}\p{N}_./-]*\p{Script=Han})\.(?:cc|md|mk|ml|mm|mov|pl|pm|ps|py|rs|sh|so|tf|zip)(?![\w@-]|[./]\w)/giu;
+function markFileNames(html) {
+  return html.split(/(<a [^>]*>[^<]*<\/a>)/).map((part, index) => index % 2 === 1 ? part : part.replace(LINKED_FILE_NAME_RE, "<code>$&</code>")).join("");
+}
 function createInlineSlots() {
   const stored = [];
   return {
@@ -20364,25 +20414,39 @@ function stripMiraDeepLinks(text) {
   return out;
 }
 function renderMarkdownToTelegramHtml(markdown) {
+  return renderMarkdown(markdown, true);
+}
+function renderMarkdownToReadablePlain(markdown) {
+  return renderMarkdown(markdown, false);
+}
+function renderMarkdown(markdown, asHtml) {
   const slots = createInlineSlots();
-  let text = stripMiraDeepLinks(markdown);
-  text = text.replace(/```([^\n`]*)\n([\s\S]*?)(?:\n?```|$)/g, (_m, _lang, code) => slots.stash(`<pre>${escapeHtml(String(code).replace(/\n$/, ""))}</pre>`));
-  text = text.replace(/`([^`\n]+)`/g, (_m, code) => slots.stash(`<code>${escapeHtml(String(code))}</code>`));
-  let html = escapeHtml(text);
-  html = html.replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, (m, label, url) => {
-    const href = String(url);
-    if (/^https?:\/\//i.test(href)) {
-      const realHref = href.replaceAll("&amp;", "&").replaceAll("&lt;", "<").replaceAll("&gt;", ">");
-      return slots.stash(`<a href="${escapeHtmlAttribute(realHref)}">${String(label)}</a>`);
+  const escape = (raw) => asHtml ? escapeHtml(raw) : raw;
+  const wrap = (tag, inner) => slots.stash(asHtml ? `<${tag}>${inner}</${tag}>` : inner);
+  const code = (tag, raw) => wrap(tag, asHtml ? escapeHtml(raw) : raw.replaceAll("@", "@\u2060"));
+  const anchor = (url) => slots.stash(asHtml ? `<a href="${url.replaceAll('"', "&quot;")}">${url}</a>` : url);
+  let text = stripMiraDeepLinks(markdown.replace(/[\u0000\u0001]/g, ""));
+  text = text.replace(/(`{3,})[^\n`]*\n([\s\S]*?)(?:\n?\1|$)/g, (_m, _fence, body) => code("pre", String(body).replace(/\n$/, "")));
+  text = text.replace(/`([^`\n]+)`/g, (_m, body) => code("code", String(body)));
+  text = escape(text);
+  text = text.replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/gi, (_m, label, url) => label === url ? anchor(String(url)) : `${String(label)} (${anchor(String(url))})`);
+  text = text.replace(/https?:\/\/(?:(?!&[lg]t;)[^\s\u0000<>"'*\uFF0C\u3002\uFF1B\uFF1A\u3001\uFF01\uFF1F\uFF08\uFF09\u300C\u300D\u300E\u300F\u3010\u3011])+/gi, (raw) => {
+    let url = raw.replace(/[.,;:!?~]+$/, "");
+    while (url.endsWith(")") && url.split(")").length > url.split("(").length) {
+      url = url.slice(0, -1).replace(/[.,;:!?~]+$/, "");
     }
-    return m;
+    return anchor(url) + raw.slice(url.length);
   });
-  html = html.replace(/\*\*([^*\n]+)\*\*/g, (_m, inner) => slots.stash(`<b>${String(inner)}</b>`));
-  html = html.replace(/__([^_\n]+)__/g, (_m, inner) => slots.stash(`<b>${String(inner)}</b>`));
-  html = html.replace(/(?<![\w*])\*([^*\n]+)\*(?![\w*])/g, (_m, inner) => slots.stash(`<i>${String(inner)}</i>`));
-  html = html.replace(/(?<![\w_])_([^_\n]+)_(?![\w_])/g, (_m, inner) => slots.stash(`<i>${String(inner)}</i>`));
-  html = html.replace(/~~([^~\n]+)~~/g, (_m, inner) => slots.stash(`<s>${String(inner)}</s>`));
-  return slots.restore(html);
+  if (asHtml)
+    text = text.replace(LINKED_FILE_NAME_RE, (name) => wrap("code", name));
+  text = text.replace(/^([ \t]*)[-*+][ \t]+(?=\S)/gm, "$1\u2022 ");
+  text = text.replace(/^#{1,6}[ \t]+(.+?)[ \t]*#*$/gm, (_m, title) => wrap("b", String(title).replaceAll("**", "")));
+  text = text.replace(/\*\*([^*\n]+)\*\*/g, (_m, inner) => wrap("b", String(inner))).replace(/__([^_\n]+)__/g, (_m, inner) => wrap("b", String(inner))).replace(/(?<![\w*])\*([^*\n]+)\*(?![\w*])/g, (_m, inner) => wrap("i", String(inner))).replace(/(?<![\w_])_([^_\n]+)_(?![\w_])/g, (_m, inner) => wrap("i", String(inner))).replace(/~~([^~\n]+)~~/g, (_m, inner) => wrap("s", String(inner)));
+  for (let previous = "";previous !== text; ) {
+    previous = text;
+    text = slots.restore(text);
+  }
+  return text;
 }
 function renderPlainTextToTelegramHtml(text) {
   const slots = createInlineSlots();
@@ -20391,7 +20455,7 @@ function renderPlainTextToTelegramHtml(text) {
     const realUrl = String(rawUrl).replaceAll("&amp;", "&").replaceAll("&lt;", "<").replaceAll("&gt;", ">");
     return slots.stash(`<a href="${escapeHtmlAttribute(realUrl)}">${String(rawUrl)}</a>`);
   });
-  html = slots.restore(html);
+  html = markFileNames(slots.restore(html));
   const prefixMatch = /^(\[[^\]\n]{1,80}\])(\s|$)/.exec(html);
   if (prefixMatch) {
     return `<b>${prefixMatch[1]}</b>${html.slice(prefixMatch[1].length)}`;
@@ -20449,6 +20513,416 @@ function truncateTelegramHtml(html, limit = TELEGRAM_MESSAGE_LIMIT) {
   return cut + closing + marker;
 }
 
+// telegram/src/group-features.ts
+var TELEGRAM_SAFE_CHUNK_SIZE = 3500;
+var TELEGRAM_CAPTION_LIMIT = 1024;
+var MAX_CONTEXT_SIZE = 50;
+var MAX_CONTEXT_ITEM_CHARS = 500;
+var MAX_CONTEXT_TOTAL_CHARS = 4000;
+var MAX_SENDER_NAME_CHARS = 128;
+var MAX_DEBOUNCE_SECONDS = 3600;
+var MAX_MIN_INTERVAL_SECONDS = 86400;
+var DEFAULT_MAX_BATCH_WAIT_MS = 30000;
+var DEFAULT_MAX_BATCH_TEXT_CHARS = 8000;
+var MAX_OUTBOUND_IMAGES = 10;
+var MAX_OUTBOUND_IMAGE_BYTES = 10 * 1024 * 1024;
+var MAX_OUTBOUND_IMAGES_TOTAL_BYTES = 20 * 1024 * 1024;
+var FENCE_OPEN_RE = /^(`{3,})([\w+-]*)[ \t]*$/;
+var FENCE_CLOSE_RE = /^(`{3,})[ \t]*$/;
+var LIST_ITEM_RE = /^[ \t]*(?:[-*+\u2022]|\d{1,3}[.)\u3001])[ \t]+\S/;
+var TELEGRAM_COMMAND_RE = /^\/[a-z][a-z0-9_]*(?:@[a-z0-9_]+)?(?:\s|$)/i;
+var HTML_PARSE_ERROR_RE = /can't parse entities|can't find end tag|unsupported start tag|unexpected end tag|entity.*invalid|parse_mode/i;
+var REPLY_NOT_FOUND_RE = /replied message not found|message to be replied not found|reply message not found/i;
+var BARE_URL_RE = /(?<![="])(https?:\/\/[^\s<>"']+)/g;
+var MIME_EXTENSIONS = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "image/gif": "gif"
+};
+function clampInt(raw, min, max, fallback) {
+  const n = typeof raw === "number" ? raw : Number(raw);
+  return Number.isInteger(n) && n >= min && n <= max ? n : fallback;
+}
+function sliceByCodeUnitsSafe(text, maxUnits) {
+  const limit = Math.max(1, maxUnits);
+  if (text.length <= limit)
+    return [text, ""];
+  let end = limit;
+  const prev = text.charCodeAt(end - 1);
+  if (prev >= 55296 && prev <= 56319) {
+    end = Math.max(1, end - 1);
+    if (end === 1 && limit === 1)
+      end = Math.min(text.length, 2);
+  }
+  return [text.slice(0, end), text.slice(end)];
+}
+function truncateCodePoints(raw, maxChars) {
+  const chars = Array.from(raw);
+  if (chars.length <= maxChars)
+    return raw;
+  if (maxChars <= 1)
+    return "\u2026".slice(0, Math.max(0, maxChars));
+  return `${chars.slice(0, maxChars - 1).join("")}\u2026`;
+}
+function splitLongLine(line, budget) {
+  const safeBudget = Math.max(1, budget);
+  const parts = [];
+  let rest = line;
+  while (rest.length > safeBudget) {
+    const [headCandidate] = sliceByCodeUnitsSafe(rest, safeBudget);
+    const spaceCut = headCandidate.lastIndexOf(" ");
+    const useSpace = spaceCut > safeBudget * 0.5;
+    const head = useSpace ? headCandidate.slice(0, spaceCut) : headCandidate;
+    parts.push(head);
+    rest = useSpace ? rest.slice(spaceCut + 1) : rest.slice(head.length);
+  }
+  parts.push(rest);
+  return parts;
+}
+function blockLengthAt(lines, start, limit) {
+  const first = lines[start];
+  const fence = FENCE_OPEN_RE.exec(first)?.[1];
+  if (!fence && !LIST_ITEM_RE.test(first))
+    return 0;
+  let length = first.length;
+  for (let i = start + 1;i < lines.length && length <= limit; i++) {
+    const line = lines[i];
+    if (!fence && !/^[ \t]+\S/.test(line))
+      break;
+    length += 1 + line.length;
+    const close = fence ? FENCE_CLOSE_RE.exec(line)?.[1] : undefined;
+    if (fence && close && close.length >= fence.length)
+      break;
+  }
+  return length;
+}
+function chunkMarkdownForTelegram(markdown, maxLength = TELEGRAM_SAFE_CHUNK_SIZE) {
+  const normalized = markdown.replaceAll(`\r
+`, `
+`).replaceAll("\r", `
+`).trim();
+  if (!normalized)
+    return [];
+  const limit = Math.max(1, maxLength);
+  const lines = normalized.split(`
+`);
+  const chunks = [];
+  let cur = [];
+  let curLen = 0;
+  let fence = null;
+  let reopenedOnly = false;
+  const closingOverhead = () => fence ? 1 + fence.marker.length : 0;
+  const flush = (reopen) => {
+    if (cur.length === 0)
+      return;
+    if (reopenedOnly && cur.length === 1) {
+      cur = [];
+      curLen = 0;
+      reopenedOnly = false;
+      return;
+    }
+    let body = cur.join(`
+`);
+    if (fence)
+      body += `
+${fence.marker}`;
+    if (body.trim())
+      chunks.push(body);
+    if (reopen && fence) {
+      const header = `${fence.marker}${fence.lang}`;
+      cur = [header];
+      curLen = header.length;
+      reopenedOnly = true;
+    } else {
+      cur = [];
+      curLen = 0;
+      reopenedOnly = false;
+    }
+  };
+  const pushLine = (line) => {
+    const sep = cur.length > 0 ? 1 : 0;
+    cur.push(line);
+    curLen += sep + line.length;
+    if (cur.length > 1)
+      reopenedOnly = false;
+  };
+  for (const [index, rawLine] of lines.entries()) {
+    if (!fence && cur.length > 0) {
+      const block = blockLengthAt(lines, index, limit);
+      if (block <= limit && curLen + 1 + block > limit)
+        flush(false);
+    }
+    const activeFence = fence;
+    const closeHit = activeFence ? FENCE_CLOSE_RE.exec(rawLine) : null;
+    const isClosingFence = Boolean(activeFence && closeHit && closeHit[1].length >= activeFence.marker.length);
+    const openHit = !activeFence ? FENCE_OPEN_RE.exec(rawLine) : null;
+    if (isClosingFence) {
+      const sep = cur.length > 0 ? 1 : 0;
+      if (reopenedOnly && cur.length === 1) {
+        cur = [];
+        curLen = 0;
+        reopenedOnly = false;
+        fence = null;
+        continue;
+      }
+      if (cur.length > 0 && curLen + sep + rawLine.length > limit) {
+        flush(true);
+        cur = [];
+        curLen = 0;
+        reopenedOnly = false;
+        fence = null;
+        continue;
+      }
+      pushLine(rawLine);
+      fence = null;
+      reopenedOnly = false;
+      continue;
+    }
+    const closeCost = openHit ? 1 + openHit[1].length : closingOverhead();
+    const sep = cur.length > 0 ? 1 : 0;
+    const needed = sep + rawLine.length + closeCost;
+    if (cur.length > 0 && curLen + needed > limit) {
+      flush(fence !== null);
+    }
+    if (openHit) {
+      const openCost = 1 + openHit[1].length;
+      if (rawLine.length + openCost <= limit) {
+        pushLine(rawLine);
+        fence = { marker: openHit[1], lang: openHit[2] ?? "" };
+        reopenedOnly = false;
+        continue;
+      }
+    }
+    const activeOverhead = closingOverhead();
+    const headerReserve = fence ? fence.marker.length + fence.lang.length + 1 : 0;
+    const curSep = cur.length > 0 ? 1 : 0;
+    if (curLen + curSep + rawLine.length + activeOverhead > limit) {
+      const available = Math.max(1, cur.length > 0 ? limit - curLen - curSep - activeOverhead : limit - headerReserve - activeOverhead);
+      const pieces = splitLongLine(rawLine, cur.length > 0 && available < Math.floor(limit / 2) ? Math.max(1, limit - headerReserve - activeOverhead) : available);
+      for (const piece of pieces) {
+        const pSep = cur.length > 0 ? 1 : 0;
+        if (cur.length > 0 && curLen + pSep + piece.length + closingOverhead() > limit) {
+          flush(fence !== null);
+        }
+        pushLine(piece);
+      }
+      continue;
+    }
+    pushLine(rawLine);
+  }
+  flush(false);
+  return chunks;
+}
+function chunkPlainTextForTelegram(text, maxLength = TELEGRAM_SAFE_CHUNK_SIZE) {
+  const normalized = text.replaceAll(`\r
+`, `
+`).replaceAll("\r", `
+`).trim();
+  if (!normalized)
+    return [];
+  const limit = Math.max(1, maxLength);
+  const chunks = [];
+  let rest = normalized;
+  while (rest.length > limit) {
+    const [window2] = sliceByCodeUnitsSafe(rest, limit);
+    const nl = window2.lastIndexOf(`
+`);
+    if (nl > limit * 0.5) {
+      const part = window2.slice(0, nl).trimEnd();
+      if (part)
+        chunks.push(part);
+      rest = rest.slice(nl + 1);
+      continue;
+    }
+    const sp = window2.lastIndexOf(" ");
+    if (sp > limit * 0.5) {
+      const part = window2.slice(0, sp).trimEnd();
+      if (part)
+        chunks.push(part);
+      rest = rest.slice(sp + 1);
+      continue;
+    }
+    chunks.push(window2);
+    rest = rest.slice(window2.length);
+  }
+  const tail = rest.trimEnd();
+  if (tail)
+    chunks.push(tail);
+  return chunks;
+}
+function renderPlainBodyToTelegramHtml(text) {
+  const escaped = escapeHtml(text);
+  const linked = escaped.replace(BARE_URL_RE, (rawUrl) => {
+    const realUrl = rawUrl.replaceAll("&amp;", "&").replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll('"', "&quot;");
+    return `<a href="${escapeHtml(realUrl).replaceAll('"', "&quot;")}">${rawUrl}</a>`;
+  });
+  return markFileNames(linked);
+}
+function buildTelegramOutboundChunks(text, format, renderMarkdown, renderPlainFirst, maxLength = TELEGRAM_SAFE_CHUNK_SIZE) {
+  const cleaned = stripMiraDeepLinks(text).trim();
+  if (!cleaned)
+    return [];
+  const safeMax = Math.min(Math.max(1, maxLength), TELEGRAM_MESSAGE_LIMIT);
+  const plains = format === "markdown" ? chunkMarkdownForTelegram(cleaned, safeMax) : chunkPlainTextForTelegram(cleaned, safeMax);
+  return plains.map((chunk, index) => {
+    const markdown = format === "markdown";
+    const plain = markdown ? renderMarkdownToReadablePlain(chunk) : chunk;
+    const rendered = markdown ? renderMarkdown(chunk) : index === 0 ? renderPlainFirst(chunk) : renderPlainBodyToTelegramHtml(chunk);
+    return rendered.length <= TELEGRAM_MESSAGE_LIMIT ? { plain, html: rendered } : { plain };
+  });
+}
+function isTelegramHtmlParseError(detail) {
+  return HTML_PARSE_ERROR_RE.test(detail);
+}
+function isTelegramReplyNotFoundError(detail) {
+  return REPLY_NOT_FOUND_RE.test(detail);
+}
+function isTelegramCommandText(text) {
+  return TELEGRAM_COMMAND_RE.test(text.trim());
+}
+function contextTopicKeyOf(msg) {
+  if (msg.chat.is_forum === true) {
+    return msg.message_thread_id == null || msg.message_thread_id === 1 ? "1" : String(msg.message_thread_id);
+  }
+  if (msg.is_topic_message === true && msg.message_thread_id != null) {
+    return String(msg.message_thread_id);
+  }
+  return "main";
+}
+function buildContextEntry(input) {
+  const body = [input.hasImage ? "[\u56FE\u7247]" : "", input.text.trim()].filter(Boolean).join(" ");
+  if (!body)
+    return;
+  return {
+    messageId: String(input.messageId),
+    senderName: truncateCodePoints(input.senderName.trim() || "Unknown", MAX_SENDER_NAME_CHARS),
+    text: truncateCodePoints(body, MAX_CONTEXT_ITEM_CHARS),
+    timestamp: input.timestamp
+  };
+}
+function trimRecentContext(entries, maxCount, maxTotalChars = MAX_CONTEXT_TOTAL_CHARS) {
+  const countCap = Math.min(MAX_CONTEXT_SIZE, Math.max(0, maxCount));
+  if (countCap === 0 || entries.length === 0)
+    return [];
+  const sliced = entries.slice(-countCap);
+  const kept = [];
+  let total = 0;
+  for (let i = sliced.length - 1;i >= 0; i--) {
+    const entry = sliced[i];
+    const len = Array.from(entry.text).length;
+    if (kept.length > 0 && total + len > maxTotalChars)
+      break;
+    if (kept.length === 0 && len > maxTotalChars) {
+      kept.push({ ...entry, text: truncateCodePoints(entry.text, maxTotalChars) });
+      break;
+    }
+    kept.push(entry);
+    total += len;
+  }
+  return kept.reverse();
+}
+function mergeRecentContexts(groups, maxCount, maxTotalChars = MAX_CONTEXT_TOTAL_CHARS) {
+  const seen = new Set;
+  const combined = [];
+  for (const group of groups) {
+    if (!group)
+      continue;
+    for (const entry of group) {
+      if (seen.has(entry.messageId))
+        continue;
+      seen.add(entry.messageId);
+      combined.push(entry);
+    }
+  }
+  return trimRecentContext(combined, maxCount, maxTotalChars);
+}
+function detectOutboundImageMimeType(data) {
+  if (data.byteLength >= 3 && data[0] === 255 && data[1] === 216 && data[2] === 255) {
+    return "image/jpeg";
+  }
+  if (data.byteLength >= 8 && data[0] === 137 && data[1] === 80 && data[2] === 78 && data[3] === 71 && data[4] === 13 && data[5] === 10 && data[6] === 26 && data[7] === 10) {
+    return "image/png";
+  }
+  if (data.byteLength >= 12 && data[0] === 82 && data[1] === 73 && data[2] === 70 && data[3] === 70 && data[8] === 87 && data[9] === 69 && data[10] === 66 && data[11] === 80) {
+    return "image/webp";
+  }
+  if (data.byteLength >= 6 && data[0] === 71 && data[1] === 73 && data[2] === 70 && data[3] === 56 && (data[4] === 55 || data[4] === 57) && data[5] === 97) {
+    return "image/gif";
+  }
+  return;
+}
+function normalizeDeclaredOutboundMime(raw) {
+  const cleaned = raw.split(";")[0]?.trim().toLowerCase() ?? "";
+  return cleaned === "image/jpg" ? "image/jpeg" : cleaned;
+}
+function sanitizeOutboundFileName(raw, index, mimeType) {
+  const fallback = `image-${index + 1}.${MIME_EXTENSIONS[mimeType]}`;
+  if (typeof raw !== "string")
+    return fallback;
+  const base = raw.split(/[\\/]/).pop() ?? "";
+  const cleaned = base.replace(/["\\\r\n\0]/g, "_").trim();
+  return cleaned || fallback;
+}
+function validateOutboundImages(images) {
+  if (!Array.isArray(images) || images.length < 1 || images.length > MAX_OUTBOUND_IMAGES) {
+    return {
+      ok: false,
+      error: `sendImages requires 1 to ${MAX_OUTBOUND_IMAGES} images`
+    };
+  }
+  const items = [];
+  let totalBytes = 0;
+  for (let i = 0;i < images.length; i++) {
+    const img = images[i];
+    if (!img || typeof img !== "object") {
+      return { ok: false, error: `Image at index ${i} must be an object with Uint8Array data` };
+    }
+    if (!(img.data instanceof Uint8Array)) {
+      return {
+        ok: false,
+        error: `Image at index ${i} must provide Uint8Array bytes (paths and URLs are not accepted)`
+      };
+    }
+    if (img.data.byteLength === 0) {
+      return { ok: false, error: `Image at index ${i} is empty` };
+    }
+    if (img.data.byteLength > MAX_OUTBOUND_IMAGE_BYTES) {
+      return {
+        ok: false,
+        error: `Image at index ${i} exceeds the ${MAX_OUTBOUND_IMAGE_BYTES} byte limit`
+      };
+    }
+    totalBytes += img.data.byteLength;
+    if (totalBytes > MAX_OUTBOUND_IMAGES_TOTAL_BYTES) {
+      return {
+        ok: false,
+        error: `Total image payload exceeds the ${MAX_OUTBOUND_IMAGES_TOTAL_BYTES} byte limit`
+      };
+    }
+    const detected = detectOutboundImageMimeType(img.data);
+    if (!detected) {
+      return {
+        ok: false,
+        error: `Image at index ${i} has unsupported or invalid file header (JPEG, PNG, WebP, GIF only)`
+      };
+    }
+    const declared = typeof img.mimeType === "string" ? normalizeDeclaredOutboundMime(img.mimeType) : "";
+    if (!declared || declared !== detected) {
+      return {
+        ok: false,
+        error: `Image at index ${i} mimeType "${declared || "missing"}" does not match detected "${detected}"`
+      };
+    }
+    items.push({
+      data: img.data,
+      mimeType: detected,
+      fileName: sanitizeOutboundFileName(img.fileName, i, detected)
+    });
+  }
+  return { ok: true, items };
+}
+
 // telegram/src/forum-topics.ts
 var FORUM_TOPICS_STORAGE_KEY = "forum_topics_v1";
 var LANE_TOPIC_NAMES = {
@@ -20476,17 +20950,18 @@ function errorText(err) {
 class ForumTopicRouter {
   storage;
   onHintChange;
+  storageKey;
   store;
   forumChats = new Map;
   ensuring = new Map;
   hint;
   iconIds;
-  constructor(storage, onHintChange) {
+  constructor(storage, onHintChange, storageKey = FORUM_TOPICS_STORAGE_KEY) {
     this.storage = storage;
     this.onHintChange = onHintChange;
+    this.storageKey = storageKey;
   }
-  async threadFor(api, chatId, lane) {
-    await this.ensure(api, chatId, false);
+  async threadFor(_api, chatId, lane) {
     return (await this.load())[chatId]?.[lane];
   }
   async recreate(api, chatId, lane) {
@@ -20495,7 +20970,7 @@ class ForumTopicRouter {
     if (lanes?.[lane] === undefined)
       return;
     delete lanes[lane];
-    await this.storage.set(FORUM_TOPICS_STORAGE_KEY, store);
+    await this.storage.set(this.storageKey, store);
     await this.createMissing(api, chatId);
     return store[chatId]?.[lane];
   }
@@ -20523,11 +20998,13 @@ class ForumTopicRouter {
     return this.view(chatId);
   }
   async reset(api, chatId) {
+    const store = await this.load();
+    const lanes = store[chatId];
+    if (!lanes || !CHANNEL_LANES.some((lane) => lanes[lane] !== undefined))
+      return;
     await this.ensure(api, chatId, false);
     if (this.forumChats.get(chatId) !== true)
       return;
-    const store = await this.load();
-    const lanes = store[chatId] ?? {};
     for (const lane of CHANNEL_LANES) {
       const threadId = lanes[lane];
       if (threadId === undefined)
@@ -20540,7 +21017,7 @@ class ForumTopicRouter {
       }
       delete lanes[lane];
     }
-    await this.storage.set(FORUM_TOPICS_STORAGE_KEY, store);
+    await this.storage.set(this.storageKey, store);
     await this.createMissing(api, chatId);
   }
   async ensure(api, chatId, force) {
@@ -20568,7 +21045,7 @@ class ForumTopicRouter {
       const store = await this.load();
       if (store[chatId]) {
         delete store[chatId];
-        await this.storage.set(FORUM_TOPICS_STORAGE_KEY, store);
+        await this.storage.set(this.storageKey, store);
       }
       this.setHint(undefined);
       return;
@@ -20619,7 +21096,7 @@ class ForumTopicRouter {
       }
     }
     if (created)
-      await this.storage.set(FORUM_TOPICS_STORAGE_KEY, store);
+      await this.storage.set(this.storageKey, store);
     this.setHint(failed ? TOPICS_NO_RIGHTS_HINT : undefined);
   }
   async restoreIcons(api, chatId) {
@@ -20647,7 +21124,7 @@ class ForumTopicRouter {
     }
     if (!missing)
       return;
-    await this.storage.set(FORUM_TOPICS_STORAGE_KEY, await this.load());
+    await this.storage.set(this.storageKey, await this.load());
     await this.createMissing(api, chatId);
   }
   setHint(next) {
@@ -20658,7 +21135,7 @@ class ForumTopicRouter {
   }
   async load() {
     if (!this.store) {
-      const raw = await this.storage.get(FORUM_TOPICS_STORAGE_KEY);
+      const raw = await this.storage.get(this.storageKey);
       this.store = parseTopicStore(raw);
     }
     return this.store;
@@ -21670,6 +22147,7 @@ function datetime2(args) {
 }
 var anyString2 = /^[\s\S]{0,}$/;
 var number2 = /^-?\d+(?:\.\d+)?$/;
+var boolean3 = /^(?:true|false)$/i;
 var lowercase2 = /^[^A-Z]*$/;
 var uppercase2 = /^[^a-z]*$/;
 
@@ -22550,6 +23028,26 @@ var $ZodNumber2 = /* @__PURE__ */ $constructor2("$ZodNumber", (inst, def) => {
 var $ZodNumberFormat2 = /* @__PURE__ */ $constructor2("$ZodNumberFormat", (inst, def) => {
   $ZodCheckNumberFormat2.init(inst, def);
   $ZodNumber2.init(inst, def);
+});
+var $ZodBoolean2 = /* @__PURE__ */ $constructor2("$ZodBoolean", (inst, def) => {
+  $ZodType2.init(inst, def);
+  inst._zod.pattern = boolean3;
+  inst._zod.parse = (payload, _ctx) => {
+    if (def.coerce)
+      try {
+        payload.value = Boolean(payload.value);
+      } catch (_) {}
+    const input = payload.value;
+    if (typeof input === "boolean")
+      return payload;
+    payload.issues.push({
+      expected: "boolean",
+      code: "invalid_type",
+      input,
+      inst
+    });
+    return payload;
+  };
 });
 var $ZodUnknown2 = /* @__PURE__ */ $constructor2("$ZodUnknown", (inst, def) => {
   $ZodType2.init(inst, def);
@@ -24090,6 +24588,12 @@ function _int2(Class, params) {
     ...normalizeParams2(params)
   });
 }
+function _boolean2(Class, params) {
+  return new Class({
+    type: "boolean",
+    ...normalizeParams2(params)
+  });
+}
 function _unknown2(Class) {
   return new Class({
     type: "unknown"
@@ -24972,6 +25476,9 @@ var numberProcessor2 = (schema, ctx, _json, params) => {
       json.allOf = [...json.allOf ?? [], ...rest.map((m) => ({ multipleOf: m }))];
   }
 };
+var booleanProcessor2 = (_schema, _ctx, json, _params) => {
+  json.type = "boolean";
+};
 var neverProcessor2 = (_schema, _ctx, json, _params) => {
   json.not = {};
 };
@@ -25727,6 +26234,14 @@ var ZodNumberFormat = /* @__PURE__ */ $constructor2("ZodNumberFormat", (inst, de
 function int(params) {
   return _int2(ZodNumberFormat, params);
 }
+var ZodBoolean2 = /* @__PURE__ */ $constructor2("ZodBoolean", (inst, def) => {
+  $ZodBoolean2.init(inst, def);
+  ZodType2.init(inst, def);
+  inst._zod.processJSONSchema = (ctx, json, params) => booleanProcessor2(inst, ctx, json, params);
+});
+function boolean4(params) {
+  return _boolean2(ZodBoolean2, params);
+}
 var ZodUnknown2 = /* @__PURE__ */ $constructor2("ZodUnknown", (inst, def) => {
   $ZodUnknown2.init(inst, def);
   ZodType2.init(inst, def);
@@ -26073,10 +26588,211 @@ function superRefine2(fn, params) {
 var DEFAULT_TELEGRAM_API_URL = "https://api.telegram.org";
 var TELEGRAM_CHANNEL_ID = "telegram";
 var TELEGRAM_PAGE_ID = "telegram.channel";
+var TELEGRAM_SECOND_CHANNEL_ID = "telegram-2";
 var SECRET_BOT_TOKEN_KEY = "botToken";
 var STORAGE_OFFSET_KEY = "lastUpdateId";
 var STORAGE_LEGACY_MIGRATED_KEY = "legacyTokenMigrated";
+var SECRET_BOT_TOKEN_SECOND_KEY = "botToken2";
+var STORAGE_OFFSET_SECOND_KEY = "lastUpdateId2";
+var STORAGE_SECOND_BOT_DISABLED_KEY = "secondBotDisabled";
+var FORUM_TOPICS_SECOND_STORAGE_KEY = "forum_topics_v1_2";
 var REMOTE_CONTROL_BINDINGS_KV_KEY = "remote_control:bindings_v1";
+var TELEGRAM_CHANNEL_SLOTS = [
+  {
+    id: TELEGRAM_CHANNEL_ID,
+    name: "Telegram",
+    description: "Telegram Bot \u901A\u77E5\u4E0E\u53CC\u5411\u8FDC\u7A0B\u63A7\u5236\u901A\u9053",
+    secretKey: SECRET_BOT_TOKEN_KEY,
+    offsetKey: STORAGE_OFFSET_KEY,
+    legacyMigratedKey: STORAGE_LEGACY_MIGRATED_KEY,
+    forumTopicsStorageKey: FORUM_TOPICS_STORAGE_KEY,
+    commandDomain: TELEGRAM_CHANNEL_ID,
+    inboundIdPrefix: "tg",
+    migrateLegacy: true,
+    isPrimary: true,
+    settingsKeys: {
+      directTrigger: "directTrigger",
+      contextSize: "contextSize",
+      debounceSeconds: "debounceSeconds",
+      minIntervalSeconds: "minIntervalSeconds",
+      muted: "muted"
+    }
+  },
+  {
+    id: TELEGRAM_SECOND_CHANNEL_ID,
+    name: "Telegram 2",
+    description: "\u7B2C\u4E8C\u4E2A Telegram Bot \u901A\u77E5\u4E0E\u53CC\u5411\u8FDC\u7A0B\u63A7\u5236\u901A\u9053\uFF08\u4E0E Telegram \u72EC\u7ACB\u914D\u7F6E\u4E0E\u8FD0\u884C\uFF09",
+    secretKey: SECRET_BOT_TOKEN_SECOND_KEY,
+    offsetKey: STORAGE_OFFSET_SECOND_KEY,
+    forumTopicsStorageKey: FORUM_TOPICS_SECOND_STORAGE_KEY,
+    commandDomain: TELEGRAM_SECOND_CHANNEL_ID,
+    inboundIdPrefix: "tg2",
+    migrateLegacy: false,
+    isPrimary: false,
+    settingsKeys: {
+      directTrigger: "directTrigger2",
+      contextSize: "contextSize2",
+      debounceSeconds: "debounceSeconds2",
+      minIntervalSeconds: "minIntervalSeconds2",
+      muted: "muted2"
+    }
+  }
+];
+function extractBotId(token) {
+  const prefix = token.split(":")[0]?.trim() ?? "";
+  if (!/^\d+$/.test(prefix))
+    return;
+  const id = Number(prefix);
+  return Number.isSafeInteger(id) && id > 0 ? id : undefined;
+}
+function duplicateTokenMessage(existingName, targetName) {
+  return `\u8BE5\u673A\u5668\u4EBA\u5DF2\u88AB\u300C${existingName}\u300D\u4F7F\u7528\uFF0C\u8BF7\u4E3A\u300C${targetName}\u300D\u914D\u7F6E\u53E6\u4E00\u4E2A\u4E0D\u540C\u7684 Bot Token\uFF0C\u907F\u514D\u4E24\u4E2A\u6E20\u9053\u4E92\u62A2\u6D88\u606F\u3002`;
+}
+function normalizeBotUsername(raw) {
+  const cleaned = raw?.trim().replace(/^@/, "");
+  return cleaned ? cleaned : undefined;
+}
+var REPLY_TO_TEXT_MAX_CHARS = 1000;
+var MAX_PHOTO_SIZE_BYTES = 5 * 1024 * 1024;
+var MAX_INBOUND_IMAGES = 4;
+var DEFAULT_IMAGE_REF_TTL_MS = 15 * 60 * 1000;
+var DEFAULT_IMAGE_REF_MAX_ENTRIES = 256;
+var DEFAULT_IMAGE_DOWNLOAD_TIMEOUT_MS = 15000;
+var DEFAULT_ALBUM_MERGE_WAIT_MS = 350;
+var DEFAULT_ALBUM_MERGE_MAX_WAIT_MS = 1000;
+var ALLOWED_IMAGE_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp"
+]);
+var GROUP_BIND_COMMAND = /^\/(?:bind|start)(?:@([a-z0-9_]+))?\s+RC-[0-9A-F]{8}$/i;
+function normalizeMimeType(raw) {
+  const cleaned = raw?.split(";")[0]?.trim().toLowerCase();
+  return cleaned ? cleaned : undefined;
+}
+function selectPhotoSize(photos) {
+  let best;
+  let bestArea = -1;
+  let bestSize = -1;
+  for (const photo of photos) {
+    if (typeof photo.file_id !== "string" || !photo.file_id.trim())
+      continue;
+    const size = photo.file_size;
+    if (size !== undefined && (!Number.isFinite(size) || size < 0 || size > MAX_PHOTO_SIZE_BYTES)) {
+      continue;
+    }
+    const width = Number.isFinite(photo.width) && photo.width > 0 ? photo.width : 0;
+    const height = Number.isFinite(photo.height) && photo.height > 0 ? photo.height : 0;
+    const area = width * height;
+    const rankSize = size ?? 0;
+    if (area > bestArea || area === bestArea && rankSize > bestSize) {
+      best = photo;
+      bestArea = area;
+      bestSize = rankSize;
+    }
+  }
+  return best;
+}
+function extractMessageImage(msg) {
+  if (msg.animation != null || msg.sticker != null || msg.video != null || msg.video_note != null || msg.voice != null || msg.audio != null) {
+    return;
+  }
+  if (Array.isArray(msg.photo) && msg.photo.length > 0) {
+    const selected = selectPhotoSize(msg.photo);
+    if (!selected)
+      return;
+    return {
+      fileId: selected.file_id,
+      mimeType: "image/jpeg",
+      ...selected.file_size !== undefined ? { sizeBytes: selected.file_size } : {}
+    };
+  }
+  const doc = msg.document;
+  if (doc && typeof doc.file_id === "string" && doc.file_id.trim()) {
+    const mime = normalizeMimeType(doc.mime_type);
+    if (!mime || !ALLOWED_IMAGE_MIME_TYPES.has(mime))
+      return;
+    const sizeBytes = typeof doc.file_size === "number" && Number.isFinite(doc.file_size) && doc.file_size >= 0 ? doc.file_size : undefined;
+    return {
+      fileId: doc.file_id,
+      mimeType: mime,
+      ...sizeBytes !== undefined ? { sizeBytes } : {}
+    };
+  }
+  return;
+}
+function detectImageMimeType(data) {
+  if (data.byteLength >= 3 && data[0] === 255 && data[1] === 216 && data[2] === 255) {
+    return "image/jpeg";
+  }
+  if (data.byteLength >= 8 && data[0] === 137 && data[1] === 80 && data[2] === 78 && data[3] === 71 && data[4] === 13 && data[5] === 10 && data[6] === 26 && data[7] === 10) {
+    return "image/png";
+  }
+  if (data.byteLength >= 12 && data[0] === 82 && data[1] === 73 && data[2] === 70 && data[3] === 70 && data[8] === 87 && data[9] === 69 && data[10] === 66 && data[11] === 80) {
+    return "image/webp";
+  }
+  return;
+}
+function sanitizeTelegramFilePath(raw) {
+  if (typeof raw !== "string")
+    return;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.startsWith("/") || trimmed.includes("\\") || trimmed.includes("?") || trimmed.includes("#")) {
+    return;
+  }
+  const segments = trimmed.split("/");
+  if (segments.some((seg) => !seg || seg === "." || seg === "..")) {
+    return;
+  }
+  return segments.map(encodeURIComponent).join("/");
+}
+function concatChunks(chunks, totalBytes) {
+  const out = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
+}
+function truncateReplyToText(raw) {
+  const trimmed = raw?.trim() ?? "";
+  if (!trimmed)
+    return;
+  const chars = Array.from(trimmed);
+  return chars.length > REPLY_TO_TEXT_MAX_CHARS ? chars.slice(0, REPLY_TO_TEXT_MAX_CHARS).join("") : trimmed;
+}
+function hasPlainTextMention(rawText, entities, handle) {
+  const escaped = handle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const pattern = new RegExp(`(?<![A-Za-z0-9_.%+\\-/@])@${escaped}(?![A-Za-z0-9_@]|[.\\-][A-Za-z0-9])`, "gi");
+  for (const match of rawText.matchAll(pattern)) {
+    const start = match.index;
+    const end = start + match[0].length;
+    if (!entities.some((e) => e.offset < end && e.offset + e.length > start))
+      return true;
+  }
+  return false;
+}
+function isBotMentionedInEntities(rawText, entities, botId, botUsername) {
+  const targetHandle = normalizeBotUsername(botUsername);
+  const expected = targetHandle ? `@${targetHandle.toLowerCase()}` : undefined;
+  for (const entity of entities ?? []) {
+    if (entity.type === "text_mention") {
+      if (botId !== undefined && entity.user?.id === botId)
+        return true;
+      continue;
+    }
+    if (entity.type === "mention" && expected) {
+      if (entity.offset < 0 || entity.length <= 0 || entity.offset + entity.length > rawText.length) {
+        continue;
+      }
+      if (rawText.slice(entity.offset, entity.offset + entity.length).toLowerCase() === expected) {
+        return true;
+      }
+    }
+  }
+  return targetHandle ? hasPlainTextMention(rawText, entities ?? [], targetHandle) : false;
+}
 var CALLBACK_PREFIX = "rc|";
 var MAX_CLEAR_MESSAGES = 1000;
 var DELETE_BATCH_SIZE = 100;
@@ -26100,7 +26816,18 @@ var BOT_SHORT_DESCRIPTION_ZH = "Mira \u4E2A\u4EBA\u52A9\u624B\uFF08\u4EC5\u9650\
 var BOT_SHORT_DESCRIPTION_EN = "Mira personal assistant (owner only)";
 var telegramSettingsSchema = looseObject({
   pollIntervalSeconds: number3().int().min(1).max(300).default(2).describe("\u957F\u8F6E\u8BE2\u8FDE\u63A5\u65AD\u5F00\u540E\u7684\u91CD\u8FDE\u95F4\u9694\u79D2\u6570\uFF081\u2013300\uFF09"),
-  apiBaseUrl: string4().default(DEFAULT_TELEGRAM_API_URL).describe("Telegram Bot API \u57FA\u7840\u5730\u5740\uFF08\u652F\u6301\u914D\u7F6E\u81EA\u5EFA\u53CD\u4EE3\u5730\u5740\uFF09")
+  apiBaseUrl: string4().default(DEFAULT_TELEGRAM_API_URL).describe("Telegram Bot API \u57FA\u7840\u5730\u5740\uFF08\u652F\u6301\u914D\u7F6E\u81EA\u5EFA\u53CD\u4EE3\u5730\u5740\uFF09"),
+  enableSecondBot: boolean4().default(false).describe("\u542F\u7528\u7B2C\u4E8C\u4E2A\u72EC\u7ACB\u7684 Telegram Bot \u6E20\u9053\uFF08telegram-2\uFF09\uFF0C\u7528\u4E8E\u518D\u63A5\u5165\u4E00\u4E2A\u673A\u5668\u4EBA\uFF08\u4F8B\u5982\u7FA4\u804A\u4E0E\u672C\u4EBA\u79C1\u804A\u5206\u5F00\uFF09\u3002\u82E5\u5DF2\u4FDD\u5B58\u7B2C\u4E8C\u4E2A Token \u5219\u81EA\u52A8\u89C6\u4E3A\u542F\u7528\uFF1B\u5173\u95ED\u65F6\u9690\u85CF\u8BE5\u6E20\u9053\u5E76\u505C\u6B62\u8F6E\u8BE2\uFF0C\u4FDD\u7559 Token \u4E0E\u7ED1\u5B9A\u3002"),
+  directTrigger: boolean4().default(false).describe("Telegram \u7FA4\u804A\u514D @ \u76F4\u53D1\u5F00\u5173\uFF08\u9ED8\u8BA4\u5173\uFF09\uFF1B\u6253\u5F00\u540E\u672A @ \u7684\u666E\u901A\u7FA4\u6D88\u606F\u643A\u5E26 directTrigger: true\uFF0Caddressed \u4FDD\u6301\u771F\u5B9E\u503C\u3002"),
+  contextSize: number3().int().min(0).max(MAX_CONTEXT_SIZE).default(0).describe("Telegram \u7FA4\u804A\u89E6\u53D1\u65F6\u9644\u5E26\u7684\u6700\u8FD1\u672A\u6295\u9012\u6D88\u606F\u6761\u6570\uFF080\u201350\uFF0C\u9ED8\u8BA4 0\uFF0C\u4EC5\u5B58\u5185\u5B58\uFF0C\u5185\u5BB9\u4E0D\u53EF\u4FE1\u3001\u53EA\u80FD\u4F5C\u4E0A\u4E0B\u6587\uFF09\u3002"),
+  debounceSeconds: number3().int().min(0).max(MAX_DEBOUNCE_SECONDS).default(0).describe("Telegram \u540C\u4E00\u7FA4\u3001\u540C\u4E00\u8BDD\u9898\u3001\u540C\u4E00\u53D1\u9001\u8005\u7684\u6512\u6279\u5B89\u9759\u671F\u79D2\u6570\uFF080 \u5173\u95ED\uFF1B\u547D\u4EE4\u3001\u6309\u94AE\u4E0E\u76F4\u63A5\u56DE\u590D\u673A\u5668\u4EBA\u7684\u6D88\u606F\u4E0D\u53D7\u5F71\u54CD\uFF09\u3002"),
+  minIntervalSeconds: number3().int().min(0).max(MAX_MIN_INTERVAL_SECONDS).default(0).describe("Telegram \u540C\u4E00\u7FA4/\u8BDD\u9898\u7684\u6700\u5C0F\u89E6\u53D1\u95F4\u9694\u79D2\u6570\uFF080 \u5173\u95ED\uFF1B\u547D\u4EE4\u3001\u6309\u94AE\u4E0E\u76F4\u63A5\u56DE\u590D\u673A\u5668\u4EBA\u7684\u6D88\u606F\u4E0D\u53D7\u5F71\u54CD\uFF09\u3002"),
+  muted: boolean4().default(false).describe("Telegram \u9759\u97F3\u5F00\u5173\uFF08\u9ED8\u8BA4\u5173\uFF09\uFF1B\u5F00\u542F\u540E\u4E0D\u6295\u9012\u6D88\u606F/\u547D\u4EE4/\u6309\u94AE\u3001\u4E0D\u8BB0\u4E0A\u4E0B\u6587\u3001\u6E05\u7A7A\u7F13\u51B2\u4E14\u4E0D\u4E3B\u52A8\u53D1\u9001\uFF0C\u89E3\u9664\u540E\u4E0D\u8865\u53D1\u3002"),
+  directTrigger2: boolean4().default(false).describe("Telegram 2 \u7FA4\u804A\u514D @ \u76F4\u53D1\u5F00\u5173\uFF08\u9ED8\u8BA4\u5173\uFF09\u3002"),
+  contextSize2: number3().int().min(0).max(MAX_CONTEXT_SIZE).default(0).describe("Telegram 2 \u7FA4\u804A\u4E0A\u4E0B\u6587\u6761\u6570\uFF080\u201350\uFF0C\u9ED8\u8BA4 0\uFF0C\u4EC5\u5B58\u5185\u5B58\uFF09\u3002"),
+  debounceSeconds2: number3().int().min(0).max(MAX_DEBOUNCE_SECONDS).default(0).describe("Telegram 2 \u6512\u6279\u5B89\u9759\u671F\u79D2\u6570\uFF080 \u5173\u95ED\uFF09\u3002"),
+  minIntervalSeconds2: number3().int().min(0).max(MAX_MIN_INTERVAL_SECONDS).default(0).describe("Telegram 2 \u6700\u5C0F\u89E6\u53D1\u95F4\u9694\u79D2\u6570\uFF080 \u5173\u95ED\uFF09\u3002"),
+  muted2: boolean4().default(false).describe("Telegram 2 \u9759\u97F3\u5F00\u5173\uFF08\u9ED8\u8BA4\u5173\uFF09\u3002")
 });
 var TELEGRAM_LEGACY_SETTING_KEYS = [
   "botToken",
@@ -26110,9 +26837,13 @@ var TELEGRAM_LEGACY_SETTING_KEYS = [
 function normalizeBaseUrl(raw) {
   return raw.trim().replace(/\/+$/, "") || DEFAULT_TELEGRAM_API_URL;
 }
-function sanitizeTelegramError(err, token) {
+function sanitizeTelegramError(err, token, extraSecret) {
   const raw = err instanceof import_grammy.GrammyError ? err.description : err instanceof import_grammy.HttpError ? String(err.error ?? err.message) : err instanceof Error ? err.message : String(err);
-  let cleaned = raw.replace(/bot\d+:[A-Za-z0-9_-]+/g, "bot<REDACTED>");
+  let cleaned = raw;
+  if (extraSecret) {
+    cleaned = cleaned.replaceAll(extraSecret, "<REDACTED_URL>");
+  }
+  cleaned = cleaned.replace(/https?:\/\/[^\s"'<>]*\/file\/bot[^\s"'<>]*/gi, "<REDACTED_URL>").replace(/\/file\/bot[^/\s?#]+\/[^\s?#]*/gi, "/file/bot<REDACTED>/<REDACTED>").replace(/bot\d+:[A-Za-z0-9_-]+/g, "bot<REDACTED>");
   if (token) {
     cleaned = cleaned.replaceAll(token, "<REDACTED>");
   }
@@ -26196,11 +26927,10 @@ function buildTelegramCardKeyboard(card) {
 }
 function createTelegramPlugin(options = {}) {
   const fetchFn = options.fetchImpl ?? fetch;
-  const recentCardPresses = new Map;
   return definePlugin({
     id: TELEGRAM_CHANNEL_ID,
     name: "Telegram",
-    description: "\u8FDE\u63A5\u4F60\u7684 Telegram Bot\uFF0C\u7ED1\u5B9A\u672C\u4EBA\u79C1\u804A\u540E\u5373\u53EF\u8FDC\u7A0B\u4E0E Mira \u5BF9\u8BDD\u3001\u5BA1\u6279\u5361\u7247\u5E76\u63A5\u6536\u4EFB\u52A1\u901A\u77E5\u3002",
+    description: "\u8FDE\u63A5\u6700\u591A\u4E24\u4E2A\u72EC\u7ACB\u7684 Telegram Bot\uFF08telegram\u3001telegram-2\uFF09\uFF0C\u7ED1\u5B9A\u540E\u5373\u53EF\u8FDC\u7A0B\u4E0E Mira \u5BF9\u8BDD\u3001\u5BA1\u6279\u5361\u7247\u5E76\u63A5\u6536\u4EFB\u52A1\u901A\u77E5\u3002",
     version: "0.2.0",
     author: "Mira",
     builtin: false,
@@ -26218,964 +26948,2258 @@ function createTelegramPlugin(options = {}) {
       const app = ctx.service("app").forPlugin(TELEGRAM_CHANNEL_ID);
       const legacySecretsService = ctx.tryService("secrets");
       const storeService = ctx.tryService("store");
-      const inboundSubscribers = new Set;
-      let cachedSecretToken = "";
       let disposed = false;
-      let pollLoopAbort = null;
-      let activeBotKey = "";
-      let activeBot = null;
-      let configuredBotKey = "";
-      const resolveBinding = async () => {
-        if (!storeService)
-          return { peerId: "", ownerSenderKeys: [] };
-        try {
-          const bindings = await storeService.kv.get(REMOTE_CONTROL_BINDINGS_KV_KEY);
-          const rec = bindings?.[TELEGRAM_CHANNEL_ID];
-          return {
-            peerId: typeof rec?.peerId === "string" ? rec.peerId.trim() : "",
-            ownerSenderKeys: Array.isArray(rec?.ownerSenderKeys) ? rec.ownerSenderKeys.filter((k) => typeof k === "string") : []
-          };
-        } catch {
-          return { peerId: "", ownerSenderKeys: [] };
-        }
-      };
-      const resolveDefaultChatId = async () => (await resolveBinding()).peerId;
-      const readLegacyString = (key) => {
-        const raw = ctx.config[key];
-        return typeof raw === "string" ? raw.trim() : "";
-      };
-      const hasLegacyKeys = () => TELEGRAM_LEGACY_SETTING_KEYS.some((k) => ctx.config[k] !== undefined);
-      const latestMessageIdByChat = new Map;
-      const noteMessage = (chatId, messageId) => {
-        if (messageId > (latestMessageIdByChat.get(chatId) ?? 0)) {
-          latestMessageIdByChat.set(chatId, messageId);
-        }
-      };
-      let syncingBotProfileKey = "";
-      let syncingBotProfilePromise = null;
-      const syncBotProfile = async (bot, botKey) => {
-        if (!botKey || configuredBotKey === botKey)
-          return;
-        if (syncingBotProfilePromise && syncingBotProfileKey === botKey) {
-          return syncingBotProfilePromise;
-        }
-        syncingBotProfileKey = botKey;
-        const run = (async () => {
-          const [cmdDefault, cmdZh, cmdEn] = await Promise.allSettled([
-            bot.api.setMyCommands([...BOT_COMMANDS_ZH]),
-            bot.api.setMyCommands([...BOT_COMMANDS_ZH], { language_code: "zh" }),
-            bot.api.setMyCommands([...BOT_COMMANDS_EN], { language_code: "en" }),
-            bot.api.setMyDescription(BOT_DESCRIPTION_ZH, { language_code: "zh" }),
-            bot.api.setMyDescription(BOT_DESCRIPTION_EN, { language_code: "en" }),
-            bot.api.setMyShortDescription(BOT_SHORT_DESCRIPTION_ZH, {
-              language_code: "zh"
-            }),
-            bot.api.setMyShortDescription(BOT_SHORT_DESCRIPTION_EN, {
-              language_code: "en"
-            })
-          ]);
-          if (cmdDefault.status === "fulfilled" && cmdZh.status === "fulfilled" && cmdEn.status === "fulfilled") {
-            configuredBotKey = botKey;
-          }
-        })().finally(() => {
-          if (syncingBotProfilePromise === run) {
-            syncingBotProfilePromise = null;
-            syncingBotProfileKey = "";
-          }
-        });
-        syncingBotProfilePromise = run;
-        return run;
-      };
-      const readKeychainToken = async () => {
-        if (!app.secrets)
-          return "";
-        try {
-          return (await app.secrets.get(SECRET_BOT_TOKEN_KEY))?.trim() ?? "";
-        } catch {
-          return "";
-        }
-      };
-      const migrateLegacyToken = async () => {
-        let alreadyMigrated = false;
-        try {
-          alreadyMigrated = Boolean(await app.storage.get(STORAGE_LEGACY_MIGRATED_KEY));
-        } catch {
-          alreadyMigrated = false;
-        }
-        if (alreadyMigrated)
-          return "";
-        const raw = readLegacyString("botToken");
-        let legacy = "";
-        try {
-          if (raw && !raw.startsWith("secret:")) {
-            legacy = raw;
-          } else if (legacySecretsService) {
-            let queryRef = "telegram:botToken";
-            if (raw.startsWith("secret://")) {
-              queryRef = raw;
-            } else if (raw.startsWith("secret:")) {
-              queryRef = raw.slice("secret:".length).trim();
-            }
-            if (queryRef) {
-              legacy = (await legacySecretsService.get(queryRef))?.trim() ?? "";
-            }
-          }
-        } catch {
-          legacy = "";
-        }
-        if (legacy && app.secrets) {
-          let storedInKeychain = false;
-          try {
-            await app.secrets.set(SECRET_BOT_TOKEN_KEY, legacy);
-            storedInKeychain = true;
-          } catch {}
-          if (storedInKeychain) {
-            try {
-              await app.storage.set(STORAGE_LEGACY_MIGRATED_KEY, true);
-            } catch {}
-            try {
-              await legacySecretsService?.delete?.("telegram:botToken");
-            } catch {}
-          }
-        }
-        return legacy;
-      };
-      const pruneLegacySettings = async () => {
-        if (!hasLegacyKeys() || !app.commands)
-          return;
-        for (const key of TELEGRAM_LEGACY_SETTING_KEYS) {
-          if (ctx.config[key] === undefined)
+      const runtimes = [];
+      const findDuplicateSlotSync = (selfSlotId, rawToken, meId) => {
+        const candidateBotId = meId ?? extractBotId(rawToken);
+        for (const other of runtimes) {
+          if (other.slot.id === selfSlotId)
             continue;
-          try {
-            await app.commands.invoke("plugin.settings.unset", {
-              id: TELEGRAM_CHANNEL_ID,
-              key
-            });
-          } catch {
-            console.warn(`[telegram] Failed to prune legacy setting key "${key}"`);
+          const otherToken = other.getToken();
+          if (!otherToken)
+            continue;
+          if (otherToken === rawToken)
+            return other.slot;
+          const otherBotId = other.getKnownBotId() ?? extractBotId(otherToken);
+          if (candidateBotId !== undefined && otherBotId !== undefined && candidateBotId === otherBotId) {
+            return other.slot;
           }
         }
+        return;
       };
-      const refreshSecretToken = async () => {
-        const stored = await readKeychainToken();
-        if (stored) {
-          cachedSecretToken = stored;
-          return;
+      const findDuplicateSlot = async (selfSlotId, rawToken, meId) => {
+        const candidateBotId = meId ?? extractBotId(rawToken);
+        for (const other of runtimes) {
+          if (other.slot.id === selfSlotId)
+            continue;
+          const otherToken = other.getToken() || await other.peekKeychainToken();
+          if (!otherToken)
+            continue;
+          if (otherToken === rawToken)
+            return other.slot;
+          const otherBotId = other.getKnownBotId() ?? extractBotId(otherToken);
+          if (candidateBotId !== undefined && otherBotId !== undefined && candidateBotId === otherBotId) {
+            return other.slot;
+          }
         }
-        cachedSecretToken = await migrateLegacyToken();
+        return;
       };
-      const resolveToken = () => cachedSecretToken;
-      let statusState = {
-        state: resolveToken() ? "connected" : "disconnected",
-        pushReachable: Boolean(resolveToken()),
-        updatedAt: Date.now()
-      };
-      const updateStatus = (next) => {
-        statusState = {
-          ...next,
-          pushReachable: next.state === "connected",
-          updatedAt: Date.now()
+      const registerChannelRuntime = (slot) => {
+        const recentCardPresses = new Map;
+        const inboundSubscribers = new Set;
+        const imageRefTtlMs = options.imageRefTtlMs ?? DEFAULT_IMAGE_REF_TTL_MS;
+        const imageRefMaxEntries = Math.max(1, options.imageRefMaxEntries ?? DEFAULT_IMAGE_REF_MAX_ENTRIES);
+        const imageDownloadTimeoutMs = options.imageDownloadTimeoutMs ?? DEFAULT_IMAGE_DOWNLOAD_TIMEOUT_MS;
+        const albumMergeWaitMs = options.albumMergeWaitMs ?? DEFAULT_ALBUM_MERGE_WAIT_MS;
+        const albumMergeMaxWaitMs = options.albumMergeMaxWaitMs ?? DEFAULT_ALBUM_MERGE_MAX_WAIT_MS;
+        const batchMaxWaitMs = Math.max(0, options.batchMaxWaitMs ?? DEFAULT_MAX_BATCH_WAIT_MS);
+        const batchMaxTextChars = Math.max(1, options.batchMaxTextChars ?? DEFAULT_MAX_BATCH_TEXT_CHARS);
+        const contextMaxTotalChars = Math.max(1, options.contextMaxTotalChars ?? MAX_CONTEXT_TOTAL_CHARS);
+        let latestConfig = ctx.config;
+        const readSlotSettings = (cfg = latestConfig) => {
+          const record = cfg;
+          return {
+            directTrigger: Boolean(record[slot.settingsKeys.directTrigger]),
+            contextSize: clampInt(record[slot.settingsKeys.contextSize], 0, MAX_CONTEXT_SIZE, 0),
+            debounceSeconds: clampInt(record[slot.settingsKeys.debounceSeconds], 0, MAX_DEBOUNCE_SECONDS, 0),
+            minIntervalSeconds: clampInt(record[slot.settingsKeys.minIntervalSeconds], 0, MAX_MIN_INTERVAL_SECONDS, 0),
+            muted: Boolean(record[slot.settingsKeys.muted])
+          };
         };
-        app.channels.notifyUpdated(TELEGRAM_CHANNEL_ID);
-        app.views.invalidate(TELEGRAM_PAGE_ID);
-      };
-      const forumTopics = new ForumTopicRouter(app.storage, () => {
-        app.channels.notifyUpdated(TELEGRAM_CHANNEL_ID);
-      });
-      const sendInLane = async (bot, chatId, lane, send) => {
-        const threadId = await forumTopics.threadFor(bot.api, chatId, lane);
-        if (threadId === undefined)
-          return send({});
-        try {
-          return await send({ message_thread_id: threadId });
-        } catch (err) {
-          if (!isThreadMissingError(sanitizeTelegramError(err, "")))
-            throw err;
-          const recreated = await forumTopics.recreate(bot.api, chatId, lane);
-          return send(recreated === undefined ? {} : { message_thread_id: recreated });
-        }
-      };
-      const emitInboundEvent = (event) => {
-        for (const sub of inboundSubscribers) {
-          Promise.resolve(sub(event)).catch(() => {});
-        }
-      };
-      const getOrCreateBot = () => {
-        const token = resolveToken();
-        if (!token)
-          return null;
-        const apiRoot = normalizeBaseUrl(ctx.config.apiBaseUrl);
-        const key = `${apiRoot}::${token}`;
-        if (activeBot && activeBotKey === key) {
-          return { bot: activeBot, token };
-        }
-        const bot = new import_grammy.Bot(token, {
-          client: {
-            apiRoot,
-            fetch: fetchFn,
-            baseFetchConfig: {}
-          }
-        });
-        const handleInboundMessage = async (gctx) => {
-          const msg = gctx.message;
-          const text = (msg?.text ?? msg?.caption ?? "").trim();
-          if (!msg || !text)
+        const isMuted = () => readSlotSettings().muted;
+        const recentContextByTopic = new Map;
+        const clearRecentContext = () => {
+          recentContextByTopic.clear();
+        };
+        const recordRecentContext = (topicMapKey, entry, contextSize) => {
+          if (!entry || contextSize <= 0)
             return;
-          const chatId = String(msg.chat.id);
-          noteMessage(chatId, msg.message_id);
-          const isGroup = msg.chat.type === "group" || msg.chat.type === "supergroup";
-          if (msg.chat.type !== "private") {
-            if (!isGroup)
-              return;
-            const bound = await resolveBinding();
-            if (!bound.peerId || bound.peerId !== chatId)
-              return;
+          const prev = recentContextByTopic.get(topicMapKey) ?? [];
+          recentContextByTopic.set(topicMapKey, trimRecentContext([...prev, entry], contextSize, contextMaxTotalChars));
+        };
+        const consumeRecentContext = (topicMapKey, contextSize) => {
+          if (contextSize <= 0) {
+            recentContextByTopic.delete(topicMapKey);
+            return [];
           }
-          const senderId = msg.from ? String(msg.from.id) : undefined;
-          const anonymousAdmin = isGroup && msg.sender_chat !== undefined && String(msg.sender_chat.id) === chatId;
-          const senderKey = anonymousAdmin ? `anon-admin:${chatId}` : senderId ? `user:${senderId}` : undefined;
-          const botId = Number(token.split(":")[0]);
-          const forwarded = Boolean(msg.forward_origin || msg.forward_from || msg.forward_from_chat || msg.forward_date || msg.is_automatic_forward);
-          const quoted = Boolean(msg.quote || msg.external_reply || msg.reply_to_message && msg.reply_to_message.from?.id !== botId);
-          const senderName = msg.from?.username ? `@${msg.from.username}` : [msg.from?.first_name, msg.from?.last_name].filter(Boolean).join(" ") || "Telegram User";
-          const timestamp = (msg.date ?? Math.floor(Date.now() / 1000)) * 1000;
-          const lane = isGroup && msg.is_topic_message === true && msg.message_thread_id !== undefined ? await forumTopics.laneOf(chatId, msg.message_thread_id) : undefined;
+          const prev = recentContextByTopic.get(topicMapKey);
+          if (!prev || prev.length === 0)
+            return [];
+          recentContextByTopic.delete(topicMapKey);
+          return trimRecentContext(prev, contextSize, contextMaxTotalChars);
+        };
+        const retryTimers = new Set;
+        const clearRetryTimers = () => {
+          for (const t of retryTimers)
+            clearTimeout(t);
+          retryTimers.clear();
+        };
+        const waitMsCancellable = (ms) => new Promise((resolve) => {
+          const timer = setTimeout(() => {
+            retryTimers.delete(timer);
+            resolve();
+          }, Math.max(0, ms));
+          retryTimers.add(timer);
+        });
+        const imageRefs = new Map;
+        const pruneExpiredImageRefs = (now = Date.now()) => {
+          for (const [k, v] of imageRefs) {
+            if (v.expiresAt <= now)
+              imageRefs.delete(k);
+          }
+        };
+        const issueImageRef = (fileId) => {
+          const now = Date.now();
+          pruneExpiredImageRefs(now);
+          while (imageRefs.size >= imageRefMaxEntries) {
+            const oldest = imageRefs.keys().next().value;
+            if (oldest === undefined)
+              break;
+            imageRefs.delete(oldest);
+          }
+          let ref = `img_${randomBytes(18).toString("base64url")}`;
+          while (imageRefs.has(ref)) {
+            ref = `img_${randomBytes(18).toString("base64url")}`;
+          }
+          imageRefs.set(ref, { fileId, expiresAt: now + imageRefTtlMs });
+          return ref;
+        };
+        const resolveImageRef = (ref) => {
+          if (typeof ref !== "string" || !ref.trim())
+            return;
+          const entry = imageRefs.get(ref);
+          if (!entry)
+            return;
+          if (entry.expiresAt <= Date.now()) {
+            imageRefs.delete(ref);
+            return;
+          }
+          return entry;
+        };
+        const pendingAlbums = new Map;
+        const clearPendingAlbums = () => {
+          for (const album of pendingAlbums.values()) {
+            if (album.timer !== undefined)
+              clearTimeout(album.timer);
+          }
+          pendingAlbums.clear();
+        };
+        const pendingBatches = new Map;
+        const lastDeliveredAtByTopic = new Map;
+        const clearPendingBatches = () => {
+          for (const batch of pendingBatches.values()) {
+            if (batch.timer !== undefined)
+              clearTimeout(batch.timer);
+          }
+          pendingBatches.clear();
+          lastDeliveredAtByTopic.clear();
+        };
+        const clearAllTransientBuffers = () => {
+          clearPendingAlbums();
+          clearPendingBatches();
+          clearRecentContext();
+        };
+        const emitPreparedInbound = (items) => {
+          if (disposed || !slotRegistered || isMuted() || items.length === 0) {
+            return;
+          }
+          const last = items[items.length - 1];
+          const mergedText = items.length === 1 ? last.text : items.map((i) => i.text).filter((t) => t.length > 0).join(`
+
+`);
+          const addressed = items.some((i) => i.addressed);
+          const directTrigger = !addressed && items.every((i) => i.directTrigger === true);
+          const forwarded = items.some((i) => i.forwarded);
+          const quoted = items.some((i) => i.quoted);
+          const replySource = [...items].reverse().find((i) => i.replyToMessageId !== undefined || i.replyToText !== undefined);
+          const replyToSenderIsSelf = items.some((i) => i.replyToSenderIsSelf);
+          const allImages = [];
+          let droppedImageCount = 0;
+          for (const item of items) {
+            if (item.images)
+              allImages.push(...item.images);
+            droppedImageCount += item.droppedImageCount;
+          }
+          const keptImages = allImages.slice(0, MAX_INBOUND_IMAGES);
+          droppedImageCount += allImages.length - keptImages.length;
+          const settings = readSlotSettings();
+          const mergedContext = settings.contextSize > 0 ? mergeRecentContexts(items.map((i) => i.recentContext), settings.contextSize, contextMaxTotalChars) : [];
+          const messageIds = items.length > 1 ? items.map((i) => i.messageId) : undefined;
+          const numericMessageId = Number(last.messageId);
           app.channels.emitInbound({
-            id: `tg_${gctx.update.update_id}_${msg.message_id}`,
-            channelId: TELEGRAM_CHANNEL_ID,
-            target: chatId,
-            ...senderId ? { senderId } : {},
-            senderName,
-            text,
-            timestamp,
+            id: `${slot.inboundIdPrefix}_${last.updateId}_${last.messageId}`,
+            channelId: slot.id,
+            target: last.chatId,
+            ...last.senderId ? { senderId: last.senderId } : {},
+            senderName: last.senderName,
+            text: mergedText,
+            timestamp: last.timestamp,
             metadata: {
-              updateId: gctx.update.update_id,
-              messageId: msg.message_id
+              updateId: last.updateId,
+              messageId: Number.isFinite(numericMessageId) ? numericMessageId : last.messageId,
+              ...messageIds ? { messageIds } : {},
+              ...keptImages.length > 0 ? { imageCount: keptImages.length } : {},
+              ...droppedImageCount > 0 ? { droppedImageCount } : {}
             }
           });
-          emitInboundEvent({
+          const inboundEvent = {
             kind: "text",
-            channelId: TELEGRAM_CHANNEL_ID,
-            peerId: chatId,
-            ...senderId ? { senderId } : {},
-            senderName,
-            text,
-            messageId: String(msg.message_id),
-            ...senderKey ? { senderKey } : {},
-            chatType: isGroup ? "group" : "private",
-            ...lane ? { lane } : {},
+            channelId: slot.id,
+            peerId: last.chatId,
+            ...last.senderId ? { senderId: last.senderId } : {},
+            senderName: last.senderName,
+            text: mergedText,
+            messageId: last.messageId,
+            ...messageIds ? { messageIds } : {},
+            ...last.senderKey ? { senderKey: last.senderKey } : {},
+            chatType: last.isGroup ? "group" : "private",
+            ...last.lane ? { lane: last.lane } : {},
+            ...last.threadId ? { threadId: last.threadId } : {},
             ...forwarded ? { forwarded: true } : {},
             ...quoted ? { quoted: true } : {},
-            ...msg.from?.is_bot && !anonymousAdmin ? { senderIsBot: true } : {},
-            timestamp
-          });
+            ...replySource?.replyToMessageId !== undefined ? { replyToMessageId: replySource.replyToMessageId } : {},
+            ...replySource?.replyToText !== undefined ? { replyToText: replySource.replyToText } : {},
+            ...replyToSenderIsSelf ? { replyToSenderIsSelf: true } : {},
+            ...keptImages.length > 0 ? { images: keptImages } : {},
+            ...droppedImageCount > 0 ? { droppedImageCount } : {},
+            ...last.senderIsBot ? { senderIsBot: true } : {},
+            ...directTrigger ? { directTrigger: true } : {},
+            ...mergedContext.length > 0 ? { recentContext: mergedContext } : {},
+            addressed,
+            timestamp: last.timestamp
+          };
+          emitInboundEvent(inboundEvent);
         };
-        bot.on("message:text", async (gctx) => {
-          await handleInboundMessage(gctx);
-        });
-        bot.on("message:caption", async (gctx) => {
-          await handleInboundMessage(gctx);
-        });
-        bot.on("my_chat_member", async (gctx) => {
-          const chat = gctx.myChatMember.chat;
-          if (chat.type === "private")
+        const flushPendingBatch = (batchKey) => {
+          const batch = pendingBatches.get(batchKey);
+          if (!batch)
             return;
-          const bound = await resolveBinding();
-          if (bound.peerId && bound.peerId === String(chat.id))
-            return;
-          const nextStatus = gctx.myChatMember.new_chat_member.status;
-          if (nextStatus !== "left" && nextStatus !== "kicked") {
-            await gctx.api.leaveChat(chat.id).catch(() => {});
+          if (batch.timer !== undefined) {
+            clearTimeout(batch.timer);
+            batch.timer = undefined;
           }
-        });
-        bot.on("callback_query:data", async (gctx) => {
-          const cq = gctx.callbackQuery;
-          const parsed = decodeTelegramCallbackData(cq.data);
-          let answered = false;
-          const answer = async (text) => {
-            if (answered)
+          pendingBatches.delete(batchKey);
+          if (disposed || !slotRegistered || isMuted())
+            return;
+          lastDeliveredAtByTopic.set(batch.topicMapKey, Date.now());
+          emitPreparedInbound(batch.items);
+        };
+        const computeBatchWaitMs = (batch, now, settings) => {
+          const debounceMs = settings.debounceSeconds * 1000;
+          const minIntervalMs = settings.minIntervalSeconds * 1000;
+          if (debounceMs === 0 && minIntervalMs === 0)
+            return 0;
+          const maxWaitCap = Math.max(batchMaxWaitMs, minIntervalMs);
+          const maxRemaining = Math.max(0, maxWaitCap - (now - batch.firstAt));
+          if (maxRemaining === 0)
+            return 0;
+          const quietWait = debounceMs > 0 ? Math.max(0, debounceMs - (now - batch.lastAt)) : 0;
+          const lastDeliveredAt = lastDeliveredAtByTopic.get(batch.topicMapKey);
+          const intervalWait = minIntervalMs > 0 && lastDeliveredAt !== undefined ? Math.max(0, minIntervalMs - (now - lastDeliveredAt)) : 0;
+          return Math.min(Math.max(quietWait, intervalWait), maxRemaining);
+        };
+        const schedulePendingBatch = (batchKey, waitMs) => {
+          const batch = pendingBatches.get(batchKey);
+          if (!batch)
+            return;
+          if (batch.timer !== undefined) {
+            clearTimeout(batch.timer);
+            batch.timer = undefined;
+          }
+          batch.timer = setTimeout(() => {
+            const current = pendingBatches.get(batchKey);
+            if (!current)
               return;
-            answered = true;
-            await gctx.answerCallbackQuery(text === undefined ? undefined : { text }).catch(() => {});
-          };
-          if (!parsed || !cq.message) {
-            await answer();
-            return;
-          }
-          const chatType = cq.message.chat.type;
-          const peerId = String(cq.message.chat.id);
-          const senderId = String(cq.from.id);
-          const bound = await resolveBinding().catch(() => ({
-            peerId: "",
-            ownerSenderKeys: []
-          }));
-          if (!bound.peerId || peerId !== bound.peerId) {
-            await answer();
-            return;
-          }
-          let senderKey = `user:${senderId}`;
-          if (chatType === "private") {
-            if (senderId !== bound.peerId) {
-              await answer();
+            current.timer = undefined;
+            if (disposed || !slotRegistered || isMuted()) {
+              pendingBatches.delete(batchKey);
               return;
             }
-          } else if (chatType === "group" || chatType === "supergroup") {
-            const anonKey = `anon-admin:${peerId}`;
-            if (bound.ownerSenderKeys.includes(`user:${senderId}`)) {
-              senderKey = `user:${senderId}`;
-            } else if (bound.ownerSenderKeys.includes(anonKey)) {
-              const member = await gctx.api.getChatMember(cq.message.chat.id, cq.from.id).catch(() => {
-                return;
-              });
-              if (member?.status !== "creator" && member?.status !== "administrator") {
-                await answer();
-                return;
-              }
-              senderKey = anonKey;
+            const remaining = computeBatchWaitMs(current, Date.now(), readSlotSettings());
+            if (remaining > 0) {
+              schedulePendingBatch(batchKey, remaining);
+              return;
+            }
+            flushPendingBatch(batchKey);
+          }, waitMs);
+        };
+        const flushAllPendingBatches = () => {
+          for (const key of [...pendingBatches.keys()]) {
+            flushPendingBatch(key);
+          }
+        };
+        const finalizeInboundBatch = (rawItems) => {
+          if (disposed || !slotRegistered || isMuted() || rawItems.length === 0) {
+            return;
+          }
+          const settings = readSlotSettings();
+          const sorted = rawItems.slice().sort((a, b) => a.messageId - b.messageId || a.updateId - b.updateId);
+          const primary = sorted.find((i) => i.text.length > 0) ?? sorted[0];
+          const topicMapKey = `${primary.chatId}:${primary.topicKey}`;
+          const isAutoForward = sorted.some((i) => i.autoForward);
+          if (primary.isGroup && isAutoForward) {
+            if (settings.contextSize > 0 && !primary.isCommand) {
+              recordRecentContext(topicMapKey, buildContextEntry({
+                messageId: primary.messageId,
+                senderName: primary.contextSenderName,
+                text: primary.text,
+                hasImage: sorted.some((i) => i.messageImage !== undefined),
+                timestamp: primary.timestamp
+              }), settings.contextSize);
+            }
+            return;
+          }
+          const addressed = primary.isGroup ? sorted.some((i) => i.addressed) : true;
+          const forwarded = sorted.some((i) => i.forwarded);
+          const isChannelIdentity = sorted.some((i) => i.channelIdentity);
+          const anyBot = sorted.some((i) => i.senderIsBot);
+          const directTrigger = primary.isGroup && !addressed && settings.directTrigger && !forwarded && !anyBot && !isAutoForward && !isChannelIdentity;
+          if (!primary.text && !addressed && !directTrigger) {
+            if (primary.isGroup && settings.contextSize > 0 && !primary.isCommand) {
+              recordRecentContext(topicMapKey, buildContextEntry({
+                messageId: primary.messageId,
+                senderName: primary.contextSenderName,
+                text: "",
+                hasImage: sorted.some((i) => i.messageImage !== undefined),
+                timestamp: primary.timestamp
+              }), settings.contextSize);
+            }
+            return;
+          }
+          const replySource = primary.effectiveReplyTo !== undefined || primary.externalReply ? primary : sorted.find((i) => i.effectiveReplyTo !== undefined || i.externalReply);
+          const effectiveReplyTo = replySource?.effectiveReplyTo;
+          const replyToMessageId = effectiveReplyTo?.message_id !== undefined && Number.isFinite(effectiveReplyTo.message_id) ? String(effectiveReplyTo.message_id) : undefined;
+          const rawReplyToText = replySource && (effectiveReplyTo !== undefined || replySource.externalReply) ? replySource.quoteText?.trim() || effectiveReplyTo?.text?.trim() || effectiveReplyTo?.caption?.trim() : undefined;
+          const replyToText = truncateReplyToText(rawReplyToText);
+          const ownBotId = replySource?.ownBotId ?? primary.ownBotId;
+          const replyToSenderIsSelf = effectiveReplyTo !== undefined && ownBotId !== undefined && effectiveReplyTo.from?.id === ownBotId;
+          const quoted = sorted.some((i) => i.quoted);
+          const lane = primary.lane ?? sorted.find((i) => i.lane !== undefined)?.lane;
+          const imageCandidates = [];
+          for (const item of sorted) {
+            if (item.messageImage) {
+              imageCandidates.push({ image: item.messageImage, origin: "message" });
+            }
+          }
+          if (effectiveReplyTo) {
+            const replyImage = extractMessageImage(effectiveReplyTo);
+            if (replyImage) {
+              imageCandidates.push({ image: replyImage, origin: "reply" });
+            }
+          }
+          const keptCandidates = imageCandidates.slice(0, MAX_INBOUND_IMAGES);
+          const droppedImageCount = imageCandidates.length - keptCandidates.length;
+          const images = keptCandidates.length > 0 ? keptCandidates.map(({ image, origin }) => ({
+            ref: issueImageRef(image.fileId),
+            ...image.mimeType ? { mimeType: image.mimeType } : {},
+            ...image.sizeBytes !== undefined ? { sizeBytes: image.sizeBytes } : {},
+            origin
+          })) : undefined;
+          const isTriggeredGroup = primary.isGroup && !primary.isCommand && (addressed || directTrigger);
+          let recentContext;
+          if (primary.isGroup && settings.contextSize > 0 && !primary.isCommand) {
+            if (isTriggeredGroup) {
+              const taken = consumeRecentContext(topicMapKey, settings.contextSize);
+              if (taken.length > 0)
+                recentContext = taken;
             } else {
-              await answer();
+              recordRecentContext(topicMapKey, buildContextEntry({
+                messageId: primary.messageId,
+                senderName: primary.contextSenderName,
+                text: primary.text,
+                hasImage: sorted.some((i) => i.messageImage !== undefined),
+                timestamp: primary.timestamp
+              }), settings.contextSize);
+            }
+          }
+          const prepared = {
+            updateId: primary.updateId,
+            messageId: String(primary.messageId),
+            chatId: primary.chatId,
+            topicMapKey,
+            isGroup: primary.isGroup,
+            ...primary.senderId ? { senderId: primary.senderId } : {},
+            ...primary.senderKey ? { senderKey: primary.senderKey } : {},
+            senderName: primary.senderName,
+            senderIsBot: primary.senderIsBot,
+            text: primary.text,
+            isCommand: primary.isCommand,
+            ...lane ? { lane } : {},
+            ...primary.threadId ? { threadId: primary.threadId } : {},
+            forwarded,
+            quoted,
+            ...replyToMessageId !== undefined ? { replyToMessageId } : {},
+            ...replyToText !== undefined ? { replyToText } : {},
+            replyToSenderIsSelf,
+            ...images ? { images } : {},
+            droppedImageCount,
+            addressed,
+            directTrigger,
+            ...recentContext ? { recentContext } : {},
+            timestamp: primary.timestamp
+          };
+          const bypassBatch = prepared.isCommand || prepared.replyToSenderIsSelf || prepared.isGroup && !prepared.addressed && !prepared.directTrigger || settings.debounceSeconds === 0 && settings.minIntervalSeconds === 0;
+          if (bypassBatch) {
+            emitPreparedInbound([prepared]);
+            return;
+          }
+          const senderIdentity = prepared.senderKey ?? `unknown:${prepared.messageId}`;
+          const batchKey = `${prepared.topicMapKey}::${senderIdentity}`;
+          const now = Date.now();
+          let batch = pendingBatches.get(batchKey);
+          if (batch) {
+            const addedLen = batch.textLength > 0 && prepared.text.length > 0 ? 2 + prepared.text.length : prepared.text.length;
+            if (batch.textLength + addedLen > batchMaxTextChars) {
+              flushPendingBatch(batchKey);
+              batch = undefined;
+            }
+          }
+          if (!batch) {
+            batch = {
+              topicMapKey: prepared.topicMapKey,
+              items: [],
+              firstAt: now,
+              lastAt: now,
+              textLength: 0,
+              timer: undefined
+            };
+            pendingBatches.set(batchKey, batch);
+          }
+          const sepLen = batch.textLength > 0 && prepared.text.length > 0 ? 2 : 0;
+          batch.items.push(prepared);
+          batch.textLength += sepLen + prepared.text.length;
+          batch.lastAt = now;
+          const waitMs = computeBatchWaitMs(batch, now, settings);
+          if (waitMs === 0) {
+            flushPendingBatch(batchKey);
+            return;
+          }
+          schedulePendingBatch(batchKey, waitMs);
+        };
+        const enqueueAlbumItem = (mediaGroupId, item) => {
+          const senderPart = item.senderKey ?? item.senderId ?? "unknown";
+          const key = `${item.chatId}::${senderPart}::${mediaGroupId}`;
+          const now = Date.now();
+          let album = pendingAlbums.get(key);
+          if (!album) {
+            album = {
+              deadlineAt: now + Math.max(0, albumMergeMaxWaitMs),
+              timer: undefined,
+              items: []
+            };
+            pendingAlbums.set(key, album);
+          }
+          album.items.push(item);
+          if (album.timer !== undefined) {
+            clearTimeout(album.timer);
+            album.timer = undefined;
+          }
+          const remaining = Math.max(0, album.deadlineAt - now);
+          const delay = Math.min(Math.max(0, albumMergeWaitMs), remaining);
+          const flush = () => {
+            const current = pendingAlbums.get(key);
+            if (!current)
               return;
-            }
-          } else {
-            await answer();
+            pendingAlbums.delete(key);
+            if (current.timer !== undefined)
+              clearTimeout(current.timer);
+            finalizeInboundBatch(current.items);
+          };
+          if (remaining === 0) {
+            flush();
             return;
           }
-          const pressKey = `${cq.message.chat.id}:${cq.message.message_id}`;
-          const pressedAt = Date.now();
-          const prevPress = recentCardPresses.get(pressKey);
-          if (prevPress !== undefined && pressedAt - prevPress < CARD_PRESS_DEDUP_MS) {
-            await answer("\u5DF2\u5904\u7406\uFF0C\u65E0\u9700\u91CD\u590D\u64CD\u4F5C");
-            return;
-          }
-          recentCardPresses.set(pressKey, pressedAt);
-          if (recentCardPresses.size > 200) {
-            for (const [k, t] of recentCardPresses) {
-              if (pressedAt - t >= CARD_PRESS_DEDUP_MS)
-                recentCardPresses.delete(k);
-            }
-          }
-          const label = findPressedButtonLabel(cq.message.reply_markup, cq.data) ?? "\u8BE5\u64CD\u4F5C";
-          await answer(`\u5DF2\u63D0\u4EA4\uFF1A${label}`);
-          const originalText = "text" in cq.message ? cq.message.text : undefined;
-          const terminalEdit = originalText === undefined ? gctx.api.editMessageReplyMarkup(cq.message.chat.id, cq.message.message_id, {
-            reply_markup: { inline_keyboard: [] }
-          }) : gctx.api.editMessageText(cq.message.chat.id, cq.message.message_id, buildTerminalCardText(originalText, `\u2713 \u5DF2\u9009\u62E9\uFF1A${label} \xB7 ${formatClockHHmm(new Date(pressedAt))}`), { reply_markup: { inline_keyboard: [] } });
-          await terminalEdit.catch((err) => {
-            const reason = sanitizeTelegramError(err, token);
-            if (!/message is not modified/i.test(reason)) {
-              console.warn(`[telegram] failed to mark card as handled: chat_id=${cq.message?.chat.id} message_id=${cq.message?.message_id} reason=${reason}`);
-            }
-          });
-          const senderName = cq.from.username ? `@${cq.from.username}` : [cq.from.first_name, cq.from.last_name].filter(Boolean).join(" ") || "Telegram User";
-          emitInboundEvent({
-            kind: "action",
-            channelId: TELEGRAM_CHANNEL_ID,
-            peerId,
-            senderId,
-            senderKey,
-            senderName,
-            cardId: parsed.cardId,
-            actionId: parsed.actionId,
-            ...cq.message ? { messageRef: String(cq.message.message_id) } : {},
-            callbackId: cq.id,
-            timestamp: Date.now()
-          });
-        });
-        activeBot = bot;
-        activeBotKey = key;
-        return { bot, token };
-      };
-      let initialTokenReady = Promise.resolve();
-      const testConnection = async () => {
-        await initialTokenReady;
-        const entry = getOrCreateBot();
-        if (!entry) {
-          const msg = "\u5C1A\u672A\u914D\u7F6E Telegram Bot Token";
-          updateStatus({ state: "disconnected", error: msg });
-          return { ok: false, message: msg };
-        }
-        try {
-          const me = await entry.bot.api.getMe();
-          await syncBotProfile(entry.bot, activeBotKey);
-          const account = me.username ? `@${me.username}` : me.first_name ?? String(me.id);
-          updateStatus({ state: "connected", account });
-          return {
-            ok: true,
-            account,
-            message: `\u5DF2\u8FDE\u63A5 Telegram Bot\uFF1A${account}`
-          };
-        } catch (err) {
-          const msg = sanitizeTelegramError(err, entry.token);
-          updateStatus({ state: "error", error: msg });
-          return { ok: false, message: msg };
-        }
-      };
-      const sendMessage = async (message) => {
-        await initialTokenReady;
-        const chatId = (message.target ?? "").trim() || await resolveDefaultChatId();
-        if (!chatId) {
-          return {
-            ok: false,
-            error: "\u7F3A\u5C11\u76EE\u6807 Chat ID\uFF08\u8BF7\u5148\u7ED1\u5B9A\u672C\u4EBA\u79C1\u804A\uFF09"
-          };
-        }
-        const entry = getOrCreateBot();
-        if (!entry) {
-          return { ok: false, target: chatId, error: "\u5C1A\u672A\u914D\u7F6E Telegram Bot Token" };
-        }
-        try {
-          const replyId = message.replyTo ? Number(message.replyTo) : Number.NaN;
-          const htmlText = renderOutboundTextToTelegramHtml(message.text, message.format);
-          const wantReply = Number.isInteger(replyId) && replyId > 0;
-          const doSend = (withReply) => sendInLane(entry.bot, chatId, message.lane ?? "secretary", (thread) => entry.bot.api.sendMessage(chatId, htmlText, {
-            parse_mode: "HTML",
-            ...thread,
-            ...wantReply && withReply ? { reply_parameters: { message_id: replyId } } : {}
-          }));
-          let sent;
+          album.timer = setTimeout(flush, delay);
+        };
+        let cachedSecretToken = "";
+        let pollLoopAbort = null;
+        let activeBotKey = "";
+        let activeBot = null;
+        let configuredBotKey = "";
+        let knownBotId;
+        let knownBotUsername;
+        let connectedAt = 0;
+        let pendingBindExpiresAt = 0;
+        let batchMigrations = new Map;
+        let slotRegistered = false;
+        let contributionUnsubs = [];
+        let prevEnableSecondBot = Boolean(ctx.config.enableSecondBot);
+        let secondBotExplicitlyDisabled = false;
+        let secondBotToggleTouched = false;
+        const resetActiveBot = () => {
+          activeBot = null;
+          activeBotKey = "";
+          configuredBotKey = "";
+          knownBotId = undefined;
+          knownBotUsername = undefined;
+        };
+        const recordBotInfo = (info) => {
+          knownBotId = info.id;
+          knownBotUsername = normalizeBotUsername(info.username);
+          return knownBotUsername ? `@${knownBotUsername}` : info.first_name ?? String(info.id);
+        };
+        const currentBotUsername = () => knownBotUsername ?? (activeBot?.isInited() ? normalizeBotUsername(activeBot.botInfo.username) : undefined);
+        const resolveBinding = async () => {
+          if (!storeService)
+            return { peerId: "", ownerSenderKeys: [] };
           try {
-            sent = await doSend(true);
-          } catch (err) {
-            const detail = err instanceof Error ? err.message : String(err);
-            if (!wantReply || !/replied message not found|message to be replied not found/i.test(detail)) {
-              throw err;
+            const bindings = await storeService.kv.get(REMOTE_CONTROL_BINDINGS_KV_KEY);
+            const rec = bindings?.[slot.id];
+            return {
+              peerId: typeof rec?.peerId === "string" ? rec.peerId.trim() : "",
+              ownerSenderKeys: Array.isArray(rec?.ownerSenderKeys) ? rec.ownerSenderKeys.filter((k) => typeof k === "string") : [],
+              ...rec?.chatType === "group" || rec?.chatType === "private" ? { chatType: rec.chatType } : {}
+            };
+          } catch {
+            return { peerId: "", ownerSenderKeys: [], unreadable: true };
+          }
+        };
+        const resolveDefaultChatId = async () => (await resolveBinding()).peerId;
+        const readLegacyString = (key) => {
+          const raw = ctx.config[key];
+          return typeof raw === "string" ? raw.trim() : "";
+        };
+        const hasLegacyKeys = () => TELEGRAM_LEGACY_SETTING_KEYS.some((k) => ctx.config[k] !== undefined);
+        const latestMessageIdByChat = new Map;
+        const noteMessage = (chatId, messageId) => {
+          if (messageId > (latestMessageIdByChat.get(chatId) ?? 0)) {
+            latestMessageIdByChat.set(chatId, messageId);
+          }
+        };
+        let syncingBotProfileKey = "";
+        let syncingBotProfilePromise = null;
+        const syncBotProfile = async (bot, botKey) => {
+          if (!botKey || configuredBotKey === botKey)
+            return;
+          if (syncingBotProfilePromise && syncingBotProfileKey === botKey) {
+            return syncingBotProfilePromise;
+          }
+          syncingBotProfileKey = botKey;
+          const run = (async () => {
+            const [cmdDefault, cmdZh, cmdEn] = await Promise.allSettled([
+              bot.api.setMyCommands([...BOT_COMMANDS_ZH]),
+              bot.api.setMyCommands([...BOT_COMMANDS_ZH], { language_code: "zh" }),
+              bot.api.setMyCommands([...BOT_COMMANDS_EN], { language_code: "en" }),
+              bot.api.setMyDescription(BOT_DESCRIPTION_ZH, { language_code: "zh" }),
+              bot.api.setMyDescription(BOT_DESCRIPTION_EN, { language_code: "en" }),
+              bot.api.setMyShortDescription(BOT_SHORT_DESCRIPTION_ZH, {
+                language_code: "zh"
+              }),
+              bot.api.setMyShortDescription(BOT_SHORT_DESCRIPTION_EN, {
+                language_code: "en"
+              })
+            ]);
+            if (cmdDefault.status === "fulfilled" && cmdZh.status === "fulfilled" && cmdEn.status === "fulfilled" && activeBotKey === botKey) {
+              configuredBotKey = botKey;
             }
-            sent = await doSend(false);
-          }
-          if (statusState.state !== "connected") {
-            updateStatus({ ...statusState, state: "connected", error: undefined });
-          } else {
-            app.views.invalidate(TELEGRAM_PAGE_ID);
-          }
-          noteMessage(String(sent.chat.id), sent.message_id);
-          return {
-            ok: true,
-            messageId: String(sent.message_id),
-            target: String(sent.chat.id)
-          };
-        } catch (err) {
-          const error = sanitizeTelegramError(err, entry.token);
-          updateStatus({ ...statusState, state: "error", error });
-          return { ok: false, target: chatId, error };
-        }
-      };
-      const sendCard = async (target, card, options) => {
-        await initialTokenReady;
-        const chatId = target.trim() || await resolveDefaultChatId();
-        if (!chatId) {
-          return { ok: false, error: "\u7F3A\u5C11\u76EE\u6807 Chat ID" };
-        }
-        const entry = getOrCreateBot();
-        if (!entry) {
-          return { ok: false, target: chatId, error: "\u5C1A\u672A\u914D\u7F6E Telegram Bot Token" };
-        }
-        const keyboard = buildTelegramCardKeyboard(card);
-        try {
-          const sent = await sendInLane(entry.bot, chatId, options?.lane ?? "secretary", (thread) => entry.bot.api.sendMessage(chatId, renderCardToTelegramHtml(card), {
-            parse_mode: "HTML",
-            ...thread,
-            ...keyboard.inline_keyboard.length > 0 ? { reply_markup: keyboard } : {}
-          }));
-          if (statusState.state !== "connected") {
-            updateStatus({ ...statusState, state: "connected", error: undefined });
-          }
-          noteMessage(String(sent.chat.id), sent.message_id);
-          return {
-            ok: true,
-            messageId: String(sent.message_id),
-            target: String(sent.chat.id)
-          };
-        } catch (err) {
-          const error = sanitizeTelegramError(err, entry.token);
-          updateStatus({ ...statusState, state: "error", error });
-          return { ok: false, target: chatId, error };
-        }
-      };
-      const editCard = async (target, messageRef, updatedText, options) => {
-        const entry = getOrCreateBot();
-        if (!entry) {
-          return { ok: false, error: "\u5C1A\u672A\u914D\u7F6E Telegram Bot Token" };
-        }
-        const msgId = Number(messageRef);
-        if (!Number.isInteger(msgId) || msgId <= 0) {
-          return { ok: false, error: `Invalid Telegram message_id "${messageRef}"` };
-        }
-        const activeCard = options?.card;
-        const html = activeCard ? renderCardToTelegramHtml(activeCard) : renderOutboundTextToTelegramHtml(updatedText);
-        const keyboard = activeCard ? buildTelegramCardKeyboard(activeCard) : undefined;
-        const replyMarkup = keyboard && keyboard.inline_keyboard.length > 0 ? keyboard : { inline_keyboard: [] };
-        try {
-          await entry.bot.api.editMessageText(target, msgId, html, {
-            parse_mode: "HTML",
-            reply_markup: replyMarkup
+          })().finally(() => {
+            if (syncingBotProfilePromise === run) {
+              syncingBotProfilePromise = null;
+              syncingBotProfileKey = "";
+            }
           });
-          return { ok: true };
-        } catch (err) {
-          const error = sanitizeTelegramError(err, entry.token);
-          if (error.toLowerCase().includes("message is not modified")) {
-            return { ok: true };
+          syncingBotProfilePromise = run;
+          return run;
+        };
+        const readKeychainToken = async () => {
+          if (!app.secrets)
+            return "";
+          try {
+            return (await app.secrets.get(slot.secretKey))?.trim() ?? "";
+          } catch {
+            return "";
           }
-          return { ok: false, error };
-        }
-      };
-      const sendTyping = async (target, options) => {
-        await initialTokenReady;
-        const entry = getOrCreateBot();
-        const chatId = target.trim();
-        if (!entry || !chatId)
-          return;
-        const threadId = await forumTopics.threadFor(entry.bot.api, chatId, options?.lane ?? "secretary").catch(() => {
-          return;
-        });
-        await entry.bot.api.sendChatAction(chatId, "typing", threadId === undefined ? {} : { message_thread_id: threadId }).catch(() => {});
-      };
-      const syncTopics = async (target) => {
-        await initialTokenReady;
-        const entry = getOrCreateBot();
-        const chatId = target.trim();
-        if (!entry || !chatId)
-          return forumTopics.view(chatId);
-        return forumTopics.sync(entry.bot.api, chatId);
-      };
-      const clearChat = async (target) => {
-        const entry = getOrCreateBot();
-        if (!entry)
-          return { ok: false, error: "\u5C1A\u672A\u914D\u7F6E Telegram Bot Token" };
-        const chatId = target.trim();
-        await forumTopics.reset(entry.bot.api, chatId);
-        const latest = latestMessageIdByChat.get(chatId) ?? 0;
-        if (!chatId || latest <= 0)
-          return { ok: true };
-        const lowest = Math.max(1, latest - MAX_CLEAR_MESSAGES + 1);
-        for (let end = latest;end >= lowest; end -= DELETE_BATCH_SIZE) {
-          const ids = [];
-          for (let id = end;id > end - DELETE_BATCH_SIZE && id >= lowest; id--)
-            ids.push(id);
-          await entry.bot.api.deleteMessages(chatId, ids).catch(() => {});
-        }
-        latestMessageIdByChat.delete(chatId);
-        return { ok: true };
-      };
-      const pollUpdates = async (waitSeconds = 0, signal) => {
-        const entry = getOrCreateBot();
-        if (!entry) {
-          return {
-            ok: false,
-            received: 0,
-            message: "\u5C1A\u672A\u914D\u7F6E Telegram Bot Token"
-          };
-        }
-        const prevOffset = await app.storage.get(STORAGE_OFFSET_KEY) ?? 0;
-        try {
-          if (!entry.bot.isInited()) {
-            await entry.bot.init();
+        };
+        const migrateLegacyToken = async () => {
+          if (!slot.migrateLegacy || !slot.legacyMigratedKey)
+            return "";
+          let alreadyMigrated = false;
+          try {
+            alreadyMigrated = Boolean(await app.storage.get(slot.legacyMigratedKey));
+          } catch {
+            alreadyMigrated = false;
           }
-          await syncBotProfile(entry.bot, activeBotKey);
-          const updates = await entry.bot.api.getUpdates({
-            ...prevOffset > 0 ? { offset: prevOffset + 1 } : {},
-            timeout: waitSeconds,
-            allowed_updates: ["message", "callback_query", "my_chat_member"]
-          }, signal);
-          let maxUpdateId = prevOffset;
-          for (const update of updates) {
-            if (update.update_id > maxUpdateId) {
-              maxUpdateId = update.update_id;
-            }
-            await entry.bot.handleUpdate(update);
-          }
-          if (maxUpdateId > prevOffset) {
-            await app.storage.set(STORAGE_OFFSET_KEY, maxUpdateId);
-          }
-          if (updates.length > 0) {
-            app.views.invalidate(TELEGRAM_PAGE_ID);
-          }
-          if (statusState.state !== "connected") {
-            updateStatus({ ...statusState, state: "connected", error: undefined });
-          }
-          return {
-            ok: true,
-            received: updates.length,
-            message: updates.length > 0 ? `\u5DF2\u5904\u7406 ${updates.length} \u6761 Telegram \u66F4\u65B0` : "\u6682\u65E0\u65B0\u7684 Telegram \u6D88\u606F"
-          };
-        } catch (err) {
-          if (signal?.aborted) {
-            return { ok: true, received: 0, message: "\u8F6E\u8BE2\u5DF2\u505C\u6B62" };
-          }
-          const msg = sanitizeTelegramError(err, entry.token);
-          updateStatus({ ...statusState, state: "error", error: msg });
-          return { ok: false, received: 0, message: msg };
-        }
-      };
-      const stopPollingLoop = () => {
-        if (pollLoopAbort) {
-          pollLoopAbort.abort();
-          pollLoopAbort = null;
-        }
-      };
-      const ensurePollingLoop = () => {
-        stopPollingLoop();
-        if (disposed || options.autoPoll === false || !resolveToken()) {
-          return;
-        }
-        const controller = new AbortController;
-        pollLoopAbort = controller;
-        const waitSec = options.longPollTimeoutSeconds ?? 20;
-        (async () => {
-          let backoffMs = Math.max(1, ctx.config.pollIntervalSeconds) * 1000;
-          while (!controller.signal.aborted && !disposed) {
-            const res = await pollUpdates(waitSec, controller.signal);
-            if (controller.signal.aborted || disposed)
-              break;
-            if (res.ok) {
-              backoffMs = Math.max(1, ctx.config.pollIntervalSeconds) * 1000;
-              if (waitSec === 0) {
-                await new Promise((r) => setTimeout(r, backoffMs));
+          if (alreadyMigrated)
+            return "";
+          const raw = readLegacyString("botToken");
+          let legacy = "";
+          try {
+            if (raw && !raw.startsWith("secret:")) {
+              legacy = raw;
+            } else if (legacySecretsService) {
+              let queryRef = "telegram:botToken";
+              if (raw.startsWith("secret://")) {
+                queryRef = raw;
+              } else if (raw.startsWith("secret:")) {
+                queryRef = raw.slice("secret:".length).trim();
               }
-            } else {
-              await new Promise((r) => setTimeout(r, backoffMs));
-              backoffMs = Math.min(30000, backoffMs * 2);
+              if (queryRef) {
+                legacy = (await legacySecretsService.get(queryRef))?.trim() ?? "";
+              }
+            }
+          } catch {
+            legacy = "";
+          }
+          if (legacy && app.secrets) {
+            let storedInKeychain = false;
+            try {
+              await app.secrets.set(slot.secretKey, legacy);
+              storedInKeychain = true;
+            } catch {}
+            if (storedInKeychain) {
+              try {
+                await app.storage.set(slot.legacyMigratedKey, true);
+              } catch {}
+              try {
+                await legacySecretsService?.delete?.("telegram:botToken");
+              } catch {}
             }
           }
-        })();
-      };
-      initialTokenReady = refreshSecretToken();
-      initialTokenReady.then(async () => {
-        if (disposed)
-          return;
-        statusState = {
-          ...statusState,
+          return legacy;
+        };
+        const pruneLegacySettings = async () => {
+          if (!slot.migrateLegacy || !hasLegacyKeys() || !app.commands)
+            return;
+          for (const key of TELEGRAM_LEGACY_SETTING_KEYS) {
+            if (ctx.config[key] === undefined)
+              continue;
+            try {
+              await app.commands.invoke("plugin.settings.unset", {
+                id: TELEGRAM_CHANNEL_ID,
+                key
+              });
+            } catch {
+              console.warn(`[${slot.id}] Failed to prune legacy setting key "${key}"`);
+            }
+          }
+        };
+        const refreshSecretToken = async () => {
+          const stored = await readKeychainToken();
+          if (stored) {
+            cachedSecretToken = stored;
+            return;
+          }
+          cachedSecretToken = slot.migrateLegacy ? await migrateLegacyToken() : "";
+        };
+        const resolveToken = () => cachedSecretToken;
+        let statusState = {
           state: resolveToken() ? "connected" : "disconnected",
           pushReachable: Boolean(resolveToken()),
           updatedAt: Date.now()
         };
-        ensurePollingLoop();
-        app.channels.notifyUpdated(TELEGRAM_CHANNEL_ID);
-        if (resolveToken()) {
-          testConnection().catch(() => {});
-          const bound = (await resolveBinding()).peerId;
-          if (bound)
-            syncTopics(bound).catch(() => {});
-        }
-        if (!readLegacyString("botToken") || await readKeychainToken()) {
-          await pruneLegacySettings();
-        }
-      });
-      ctx.onConfig(() => {
-        refreshSecretToken().then(() => {
-          if (disposed)
+        const updateStatus = (next) => {
+          statusState = {
+            ...next,
+            pushReachable: next.state === "connected",
+            updatedAt: Date.now()
+          };
+          if (slot.isPrimary || slotRegistered) {
+            app.channels.notifyUpdated(slot.id);
+          }
+          if (slot.isPrimary || slotRegistered && (Boolean(resolveToken()) || statusState.state === "error")) {
+            app.views.invalidate(TELEGRAM_PAGE_ID);
+          }
+        };
+        const forumTopics = new ForumTopicRouter(app.storage, () => {
+          app.channels.notifyUpdated(slot.id);
+        }, slot.forumTopicsStorageKey);
+        const sendInLane = async (bot, chatId, lane, send) => {
+          const threadId = await forumTopics.threadFor(bot.api, chatId, lane);
+          if (threadId === undefined)
+            return send({});
+          try {
+            return await send({ message_thread_id: threadId });
+          } catch (err) {
+            if (!isThreadMissingError(sanitizeTelegramError(err, resolveToken())))
+              throw err;
+            const recreated = await forumTopics.recreate(bot.api, chatId, lane);
+            return send(recreated === undefined ? {} : { message_thread_id: recreated });
+          }
+        };
+        const emitInboundEvent = async (event) => {
+          await Promise.allSettled([...inboundSubscribers].map(async (sub) => sub(event)));
+        };
+        const readMigration = (message) => {
+          if (message?.migrate_to_chat_id !== undefined) {
+            return { from: String(message.chat.id), to: String(message.migrate_to_chat_id) };
+          }
+          if (message?.migrate_from_chat_id !== undefined) {
+            return { from: String(message.migrate_from_chat_id), to: String(message.chat.id) };
+          }
+          return;
+        };
+        const followMigration = async (migration, timestamp) => {
+          if ((await resolveBinding()).peerId !== migration.from)
             return;
-          updateStatus({
-            ...statusState,
-            state: resolveToken() ? "connected" : "disconnected",
-            error: undefined
+          await emitInboundEvent({
+            kind: "peer-migrated",
+            channelId: slot.id,
+            peerId: migration.from,
+            newPeerId: migration.to,
+            timestamp
           });
-          ensurePollingLoop();
-        });
-      });
-      ctx.onDispose(() => {
-        disposed = true;
-        stopPollingLoop();
-        inboundSubscribers.clear();
-      });
-      const provider = {
-        id: TELEGRAM_CHANNEL_ID,
-        name: "Telegram",
-        description: "Telegram Bot \u901A\u77E5\u4E0E\u53CC\u5411\u8FDC\u7A0B\u63A7\u5236\u901A\u9053",
-        icon: "send",
-        caps: {
-          buttons: true,
-          proactive: true
-        },
-        setup(language) {
-          const zh = language === "zh";
-          return {
-            configured: Boolean(resolveToken()),
-            label: "Bot Token",
-            guide: zh ? "\u5728 Telegram \u5411 @BotFather \u53D1\u9001 /newbot \u521B\u5EFA\u673A\u5668\u4EBA\uFF0C\u5C06\u83B7\u5F97\u7684 Bot Token \u7C98\u8D34\u5230\u4E0B\u65B9\uFF08\u4EC5\u5B58\u5165\u7CFB\u7EDF\u94A5\u5319\u4E32\uFF0C\u4FDD\u5B58\u540E\u81EA\u52A8\u5F00\u542F\u6D88\u606F\u63A5\u6536\uFF09\u3002" : "Send /newbot to @BotFather in Telegram, then paste the Bot Token below. It is stored only in your system keychain and polling starts automatically.",
-            placeholder: "123456789:ABCdefGHIjklMNOpqrSTUvwxYZ",
-            saveCommand: "telegram.setToken",
-            clearCommand: "telegram.clearToken"
-          };
-        },
-        status: () => statusState,
-        send: (msg) => sendMessage(msg),
-        sendCard: (target, card, options) => sendCard(target, card, options),
-        editCard: (target, messageRef, updatedText, options) => editCard(target, messageRef, updatedText, options),
-        sendTyping: (target, options) => sendTyping(target, options),
-        topics: (target) => forumTopics.view(target.trim()),
-        syncTopics: (target) => syncTopics(target),
-        clearChat: (target) => clearChat(target),
-        onInbound(handler) {
-          inboundSubscribers.add(handler);
-          if (!pollLoopAbort && resolveToken()) {
-            ensurePollingLoop();
-          }
-          return () => {
-            inboundSubscribers.delete(handler);
-          };
-        },
-        async listTargets() {
-          const boundId = (await resolveBinding()).peerId;
-          return boundId ? [{ id: boundId, name: `\u5DF2\u7ED1\u5B9A\u79C1\u804A (${boundId})` }] : [];
-        }
-      };
-      ctx.contribute(CHANNEL_CONTRIBUTION_POINT, provider);
-      const page = {
-        id: TELEGRAM_PAGE_ID,
-        pluginId: TELEGRAM_CHANNEL_ID,
-        slot: UI_PAGE_CONTRIBUTION_POINT,
-        scope: "global",
-        title: "Telegram",
-        description: "\u53D1\u9001 Telegram \u6D88\u606F\u5E76\u67E5\u770B\u901A\u9053\u52A8\u6001",
-        icon: "send",
-        order: 30,
-        async render() {
-          const hasToken = Boolean(resolveToken());
-          const recent = app.channels.listMessages({
-            channelId: TELEGRAM_CHANNEL_ID,
-            limit: 30
-          });
-          const blocks = [];
-          if (!hasToken) {
-            blocks.push({
-              type: "notice",
-              tone: "warning",
-              title: "\u5C1A\u672A\u914D\u7F6E Telegram Bot Token",
-              message: "\u8BF7\u5728\u300C\u8BBE\u7F6E \u2192 \u8FDC\u7A0B\u8BBF\u95EE\u4E0E\u8BBE\u5907\u300D\u914D\u7F6E\u4ECE @BotFather \u83B7\u53D6\u7684 Bot Token \u5E76\u751F\u6210\u7ED1\u5B9A\u7801\u5B8C\u6210\u672C\u4EBA\u79C1\u804A\u7ED1\u5B9A\uFF08\u6216\u8FD0\u884C mira telegram setToken --key-stdin\uFF09\u3002"
-            });
-          }
-          blocks.push({
-            type: "key-value",
-            title: "\u901A\u9053\u72B6\u6001",
-            entries: [
-              {
-                label: "\u8FDE\u63A5\u72B6\u6001",
-                value: statusState.state === "connected" ? "\u5DF2\u5C31\u7EEA" : statusState.state === "error" ? `\u5F02\u5E38\uFF1A${statusState.error ?? "\u672A\u77E5\u9519\u8BEF"}` : "\u672A\u914D\u7F6E"
-              },
-              {
-                label: "Bot \u8D26\u53F7",
-                value: statusState.account ?? (hasToken ? "\u70B9\u51FB\u300C\u6D4B\u8BD5\u8FDE\u63A5\u300D\u9A8C\u8BC1" : "\u672A\u8FDE\u63A5"),
-                mono: true
-              }
-            ]
-          });
-          blocks.push({
-            type: "list",
-            title: "\u6700\u8FD1\u6D88\u606F\u8BB0\u5F55",
-            emptyMessage: "\u6682\u65E0\u6536\u53D1\u8BB0\u5F55",
-            items: recent.slice().reverse().map((m) => ({
-              id: m.id,
-              title: m.text,
-              subtitle: m.direction === "inbound" ? `\u6765\u81EA ${m.senderName ?? "Telegram"} \xB7 Chat ${m.target}` : `\u53D1\u9001\u81F3 Chat ${m.target}`,
-              badges: [
-                {
-                  label: m.direction === "inbound" ? "\u6536\u5230" : "\u53D1\u51FA",
-                  tone: m.direction === "inbound" ? "brand" : "success"
-                }
-              ],
-              meta: new Date(m.timestamp).toLocaleTimeString()
-            }))
-          });
-          return {
-            title: "Telegram",
-            subtitle: statusState.account ? `Bot ${statusState.account} \xB7 \u6D88\u606F\u4E0E\u8FDC\u7A0B\u63A7\u5236\u901A\u9053` : "Telegram Bot \u6D88\u606F\u4E0E\u8FDC\u7A0B\u63A7\u5236\u901A\u9053",
-            headerActions: [
-              {
-                id: "test-connection",
-                label: "\u6D4B\u8BD5\u8FDE\u63A5",
-                icon: "globe",
-                variant: "default",
-                disabled: !hasToken
-              },
-              {
-                id: "poll-now",
-                label: "\u62C9\u53D6\u6D88\u606F",
-                icon: "refresh-cw",
-                variant: "default",
-                disabled: !hasToken
-              },
-              {
-                id: "open-settings",
-                label: "\u8BBE\u7F6E",
-                icon: "settings",
-                variant: "ghost"
-              }
-            ],
-            blocks
-          };
-        },
-        async onAction(actionId, payload) {
-          if (actionId === "open-settings") {
-            return {
-              ok: true,
-              refresh: false,
-              navigate: { kind: "plugin-settings", pluginId: "telegram" }
-            };
-          }
-          if (actionId === "test-connection") {
-            const res = await testConnection();
-            return {
-              ok: res.ok,
-              message: res.message,
-              tone: res.ok ? "success" : "danger"
-            };
-          }
-          if (actionId === "poll-now") {
-            const res = await pollUpdates(0);
-            return {
-              ok: res.ok,
-              message: res.message,
-              tone: res.ok ? "success" : "danger"
-            };
-          }
-          if (actionId === "send") {
-            const text = String(payload.text ?? "").trim();
-            if (!text) {
-              return { ok: false, message: "\u8BF7\u8F93\u5165\u6D88\u606F\u5185\u5BB9", tone: "warning" };
-            }
-            const target = typeof payload.target === "string" && payload.target.trim().length > 0 ? payload.target.trim() : undefined;
-            const res = await app.channels.send(TELEGRAM_CHANNEL_ID, {
-              text,
-              ...target ? { target } : {}
-            });
-            return {
-              ok: res.ok,
-              message: res.ok ? "\u6D88\u606F\u5DF2\u53D1\u9001\u81F3 Telegram" : res.error ?? "\u53D1\u9001\u5931\u8D25",
-              tone: res.ok ? "success" : "danger"
-            };
-          }
-          return {
-            ok: false,
-            message: `\u672A\u77E5\u64CD\u4F5C\uFF1A${actionId}`,
-            tone: "warning"
-          };
-        }
-      };
-      ctx.contribute(UI_PAGE_CONTRIBUTION_POINT, page);
-      const testCmd = {
-        id: "telegram.test",
-        domain: "telegram",
-        action: "test",
-        kind: "command",
-        description: "Verify Telegram Bot Token connectivity via getMe",
-        inputSchema: { type: "object", properties: {} },
-        handler: () => testConnection()
-      };
-      const pollCmd = {
-        id: "telegram.poll",
-        domain: "telegram",
-        action: "poll",
-        kind: "command",
-        description: "Pull pending inbound messages and button callbacks from Telegram Bot API once",
-        inputSchema: { type: "object", properties: {} },
-        handler: () => pollUpdates(0)
-      };
-      const setTokenCmd = {
-        id: "telegram.setToken",
-        domain: "telegram",
-        action: "setToken",
-        kind: "command",
-        description: "Store Telegram Bot Token in the system keychain",
-        positionalArgs: ["apiKey"],
-        inputSchema: {
-          type: "object",
-          properties: {
-            apiKey: {
-              type: "string",
-              description: "Telegram Bot Token (or pass via --key-stdin)"
-            }
-          },
-          required: ["apiKey"]
-        },
-        handler: async (params) => {
-          const raw = params && typeof params === "object" && "apiKey" in params ? String(params.apiKey ?? "").trim() : "";
-          if (!raw) {
-            throw new Error("Bot token cannot be empty");
-          }
-          await initialTokenReady;
+        };
+        const getOrCreateBot = () => {
+          const token = resolveToken();
+          if (!token)
+            return null;
           const apiRoot = normalizeBaseUrl(ctx.config.apiBaseUrl);
-          const candidateBot = new import_grammy.Bot(raw, {
+          const key = `${apiRoot}::${token}`;
+          if (activeBot && activeBotKey === key) {
+            return { bot: activeBot, token, key };
+          }
+          if (activeBotKey !== key) {
+            resetActiveBot();
+          }
+          const bot = new import_grammy.Bot(token, {
             client: {
               apiRoot,
               fetch: fetchFn,
               baseFetchConfig: {}
             }
           });
-          let me;
-          try {
-            me = await candidateBot.api.getMe();
-          } catch (err) {
-            const msg = sanitizeTelegramError(err, raw);
-            if (!resolveToken()) {
-              updateStatus({ state: "error", error: msg });
+          connectedAt = Date.now();
+          const handleInboundMessage = async (gctx) => {
+            const msg = gctx.message;
+            const hasText = msg?.text !== undefined;
+            const rawText = hasText ? msg.text : msg?.caption ?? "";
+            const entities = hasText ? msg.entities : msg?.caption_entities;
+            const text = rawText.trim();
+            const messageImage = msg ? extractMessageImage(msg) : undefined;
+            if (!msg || !text && !messageImage)
+              return;
+            const chatId = String(msg.chat.id);
+            if (isMuted())
+              return;
+            noteMessage(chatId, msg.message_id);
+            const isGroup = msg.chat.type === "group" || msg.chat.type === "supergroup";
+            const bindCommand = isGroup && hasText ? GROUP_BIND_COMMAND.exec(text) : null;
+            const bindTarget = bindCommand?.[1]?.toLowerCase();
+            if (bindTarget && bindTarget !== currentBotUsername()?.toLowerCase())
+              return;
+            if (msg.chat.type !== "private" && !bindCommand) {
+              if (!isGroup)
+                return;
+              const bound = await resolveBinding();
+              if (!bound.peerId || bound.peerId !== chatId)
+                return;
+              if (isMuted())
+                return;
             }
+            const topicKey = isGroup ? contextTopicKeyOf(msg) : "main";
+            const isAutoForward = Boolean(isGroup && msg.is_automatic_forward === true);
+            const isChannelIdentity = Boolean(isGroup && msg.sender_chat !== undefined && String(msg.sender_chat.id) !== chatId && !isAutoForward);
+            const senderId = msg.from ? String(msg.from.id) : undefined;
+            const anonymousAdmin = isGroup && msg.sender_chat !== undefined && String(msg.sender_chat.id) === chatId;
+            const senderKey = anonymousAdmin ? `anon-admin:${chatId}` : isChannelIdentity ? `channel:${String(msg.sender_chat.id)}` : senderId ? `user:${senderId}` : undefined;
+            const channelLabel = msg.sender_chat ? msg.sender_chat.title || (msg.sender_chat.username ? `@${msg.sender_chat.username}` : String(msg.sender_chat.id)) : undefined;
+            const senderIsBot = Boolean(msg.from?.is_bot && !anonymousAdmin || isChannelIdentity);
+            const ownBotId = knownBotId ?? (activeBot?.isInited() ? activeBot.botInfo.id : undefined) ?? extractBotId(token);
+            const ownBotUsername = currentBotUsername();
+            const isTopicServiceReply = msg.reply_to_message !== undefined && msg.reply_to_message.forum_topic_created != null;
+            const effectiveReplyTo = isTopicServiceReply ? undefined : msg.reply_to_message;
+            const replyToSenderIsSelf = effectiveReplyTo !== undefined && ownBotId !== undefined && effectiveReplyTo.from?.id === ownBotId;
+            const forwarded = Boolean(msg.forward_origin || msg.forward_from || msg.forward_from_chat || msg.forward_date || msg.is_automatic_forward);
+            const quoted = Boolean(msg.quote || msg.external_reply || effectiveReplyTo && effectiveReplyTo.from?.id !== ownBotId);
+            const isCommand = isTelegramCommandText(text);
+            const addressed = isGroup ? !isAutoForward && (isBotMentionedInEntities(rawText, entities, ownBotId, ownBotUsername) || replyToSenderIsSelf) : true;
+            const senderName = msg.from?.username ? `@${msg.from.username}` : [msg.from?.first_name, msg.from?.last_name].filter(Boolean).join(" ") || "Telegram User";
+            const contextSenderName = isAutoForward ? `\u9891\u9053\u300C${channelLabel ?? chatId}\u300D\uFF08\u81EA\u52A8\u8F6C\u53D1\uFF09` : isChannelIdentity ? `\u9891\u9053\u8EAB\u4EFD\u300C${channelLabel ?? msg.sender_chat.id}\u300D` : anonymousAdmin ? "\u7FA4\u533F\u540D\u7BA1\u7406\u5458" : senderName;
+            const timestamp = (msg.date ?? Math.floor(Date.now() / 1000)) * 1000;
+            const lane = isGroup && msg.is_topic_message === true && msg.message_thread_id !== undefined ? await forumTopics.laneOf(chatId, msg.message_thread_id) : undefined;
+            const threadId = isGroup && msg.is_topic_message === true && msg.message_thread_id !== undefined ? String(msg.message_thread_id) : undefined;
+            if (bindCommand) {
+              const bindEvent = {
+                kind: "text",
+                channelId: slot.id,
+                peerId: chatId,
+                ...senderId ? { senderId } : {},
+                ...senderKey ? { senderKey } : {},
+                senderName,
+                text,
+                messageId: String(msg.message_id),
+                chatType: "group",
+                ...lane ? { lane } : {},
+                ...threadId ? { threadId } : {},
+                ...forwarded ? { forwarded: true } : {},
+                ...quoted ? { quoted: true } : {},
+                ...replyToSenderIsSelf ? { replyToSenderIsSelf: true } : {},
+                ...senderIsBot ? { senderIsBot: true } : {},
+                addressed: true,
+                timestamp
+              };
+              await emitInboundEvent(bindEvent);
+              return;
+            }
+            const item = {
+              updateId: gctx.update.update_id,
+              messageId: msg.message_id,
+              chatId,
+              topicKey,
+              isGroup,
+              ...senderId ? { senderId } : {},
+              ...senderKey ? { senderKey } : {},
+              senderName,
+              senderIsBot,
+              autoForward: isAutoForward,
+              channelIdentity: isChannelIdentity,
+              contextSenderName,
+              text,
+              isCommand,
+              ...messageImage ? { messageImage } : {},
+              ...effectiveReplyTo !== undefined ? { effectiveReplyTo } : {},
+              externalReply: msg.external_reply !== undefined,
+              ...msg.quote?.text !== undefined ? { quoteText: msg.quote.text } : {},
+              ...ownBotId !== undefined ? { ownBotId } : {},
+              forwarded,
+              quoted,
+              addressed,
+              ...lane ? { lane } : {},
+              ...threadId ? { threadId } : {},
+              timestamp
+            };
+            const mediaGroupId = typeof msg.media_group_id === "string" && msg.media_group_id.trim() ? msg.media_group_id.trim() : undefined;
+            if (mediaGroupId && !isAutoForward) {
+              enqueueAlbumItem(mediaGroupId, item);
+              return;
+            }
+            finalizeInboundBatch([item]);
+          };
+          bot.on(["message:text", "message:caption", "message:photo", "message:document"], async (gctx) => {
+            await handleInboundMessage(gctx);
+          });
+          bot.on("my_chat_member", async (gctx) => {
+            const chat = gctx.myChatMember.chat;
+            if (chat.type === "private")
+              return;
+            const bound = await resolveBinding();
+            if (bound.unreadable)
+              return;
+            if (bound.peerId && bound.peerId === String(chat.id))
+              return;
+            if (bound.peerId && bound.peerId === batchMigrations.get(String(chat.id)))
+              return;
+            if (gctx.myChatMember.date * 1000 < connectedAt)
+              return;
+            if (pendingBindExpiresAt > Date.now())
+              return;
+            const nextStatus = gctx.myChatMember.new_chat_member.status;
+            if (nextStatus !== "left" && nextStatus !== "kicked") {
+              await gctx.api.leaveChat(chat.id).catch(() => {});
+            }
+          });
+          bot.on("callback_query:data", async (gctx) => {
+            const cq = gctx.callbackQuery;
+            const parsed = decodeTelegramCallbackData(cq.data);
+            let answered = false;
+            const answer = async (text) => {
+              if (answered)
+                return;
+              answered = true;
+              await gctx.answerCallbackQuery(text === undefined ? undefined : { text }).catch(() => {});
+            };
+            if (!parsed || !cq.message || isMuted()) {
+              await answer();
+              return;
+            }
+            const chatType = cq.message.chat.type;
+            const peerId = String(cq.message.chat.id);
+            const senderId = String(cq.from.id);
+            const bound = await resolveBinding().catch(() => ({
+              peerId: "",
+              ownerSenderKeys: []
+            }));
+            if (!bound.peerId || peerId !== bound.peerId) {
+              await answer();
+              return;
+            }
+            let senderKey = `user:${senderId}`;
+            if (chatType === "private") {
+              if (senderId !== bound.peerId) {
+                await answer();
+                return;
+              }
+            } else if (chatType === "group" || chatType === "supergroup") {
+              const anonKey = `anon-admin:${peerId}`;
+              if (bound.ownerSenderKeys.includes(`user:${senderId}`)) {
+                senderKey = `user:${senderId}`;
+              } else if (bound.ownerSenderKeys.includes(anonKey)) {
+                const member = await gctx.api.getChatMember(cq.message.chat.id, cq.from.id).catch(() => {
+                  return;
+                });
+                if (member?.status !== "creator" && member?.status !== "administrator") {
+                  await answer();
+                  return;
+                }
+                senderKey = anonKey;
+              } else {
+                await answer();
+                return;
+              }
+            } else {
+              await answer();
+              return;
+            }
+            const pressKey = `${cq.message.chat.id}:${cq.message.message_id}`;
+            const pressedAt = Date.now();
+            const prevPress = recentCardPresses.get(pressKey);
+            if (prevPress !== undefined && pressedAt - prevPress < CARD_PRESS_DEDUP_MS) {
+              await answer("\u5DF2\u5904\u7406\uFF0C\u65E0\u9700\u91CD\u590D\u64CD\u4F5C");
+              return;
+            }
+            recentCardPresses.set(pressKey, pressedAt);
+            if (recentCardPresses.size > 200) {
+              for (const [k, t] of recentCardPresses) {
+                if (pressedAt - t >= CARD_PRESS_DEDUP_MS)
+                  recentCardPresses.delete(k);
+              }
+            }
+            const label = findPressedButtonLabel(cq.message.reply_markup, cq.data) ?? "\u8BE5\u64CD\u4F5C";
+            await answer(`\u5DF2\u63D0\u4EA4\uFF1A${label}`);
+            const originalText = "text" in cq.message ? cq.message.text : undefined;
+            const terminalEdit = originalText === undefined ? gctx.api.editMessageReplyMarkup(cq.message.chat.id, cq.message.message_id, {
+              reply_markup: { inline_keyboard: [] }
+            }) : gctx.api.editMessageText(cq.message.chat.id, cq.message.message_id, buildTerminalCardText(originalText, `\u2713 \u5DF2\u9009\u62E9\uFF1A${label} \xB7 ${formatClockHHmm(new Date(pressedAt))}`), { reply_markup: { inline_keyboard: [] } });
+            await terminalEdit.catch((err) => {
+              const reason = sanitizeTelegramError(err, token);
+              if (!/message is not modified/i.test(reason)) {
+                console.warn(`[${slot.id}] failed to mark card as handled: chat_id=${cq.message?.chat.id} message_id=${cq.message?.message_id} reason=${reason}`);
+              }
+            });
+            const senderName = cq.from.username ? `@${cq.from.username}` : [cq.from.first_name, cq.from.last_name].filter(Boolean).join(" ") || "Telegram User";
+            emitInboundEvent({
+              kind: "action",
+              channelId: slot.id,
+              peerId,
+              senderId,
+              senderKey,
+              senderName,
+              cardId: parsed.cardId,
+              actionId: parsed.actionId,
+              ...cq.message ? { messageRef: String(cq.message.message_id) } : {},
+              callbackId: cq.id,
+              timestamp: Date.now()
+            });
+          });
+          activeBot = bot;
+          activeBotKey = key;
+          return { bot, token, key };
+        };
+        let initialTokenReady = Promise.resolve();
+        const testConnection = async () => {
+          await initialTokenReady;
+          const entry = getOrCreateBot();
+          if (!entry) {
+            const msg = `\u5C1A\u672A\u914D\u7F6E ${slot.name} Bot Token`;
+            updateStatus({ state: "disconnected", error: msg });
             return { ok: false, message: msg };
           }
-          if (app.secrets) {
-            await app.secrets.set(SECRET_BOT_TOKEN_KEY, raw);
+          try {
+            const me = await entry.bot.api.getMe();
+            if (disposed || resolveToken() !== entry.token) {
+              return { ok: false, message: "Bot \u914D\u7F6E\u5DF2\u53D8\u66F4" };
+            }
+            const account = recordBotInfo(me);
+            await syncBotProfile(entry.bot, entry.key);
+            updateStatus({ state: "connected", account });
+            return {
+              ok: true,
+              account,
+              message: `\u5DF2\u8FDE\u63A5 ${slot.name} Bot\uFF1A${account}`
+            };
+          } catch (err) {
+            if (disposed || resolveToken() !== entry.token) {
+              return { ok: false, message: "Bot \u914D\u7F6E\u5DF2\u53D8\u66F4" };
+            }
+            const msg = sanitizeTelegramError(err, entry.token);
+            updateStatus({ state: "error", error: msg });
+            return { ok: false, message: msg };
           }
-          cachedSecretToken = raw;
-          activeBot = null;
-          activeBotKey = "";
-          configuredBotKey = "";
+        };
+        const mutedError = () => `${slot.name} \u5DF2\u9759\u97F3`;
+        const sendChunkedText = async (entry, chatId, text, format, opts) => {
+          const chunks = buildTelegramOutboundChunks(text, format, renderMarkdownToTelegramHtml, renderPlainTextToTelegramHtml, TELEGRAM_SAFE_CHUNK_SIZE);
+          if (chunks.length === 0) {
+            return { ok: false, target: chatId, error: "\u6D88\u606F\u5185\u5BB9\u4E3A\u7A7A" };
+          }
+          const replyId = opts.replyTo ? Number(opts.replyTo) : Number.NaN;
+          const wantReply = Number.isInteger(replyId) && replyId > 0;
+          const hasMarkup = opts.replyMarkup !== undefined && opts.replyMarkup.inline_keyboard.length > 0;
+          const sentIds = [];
+          let lastTarget = chatId;
+          try {
+            for (let i = 0;i < chunks.length; i++) {
+              const chunk = chunks[i];
+              const isFirst = i === 0;
+              const isLast = i === chunks.length - 1;
+              let useHtml = chunk.html !== undefined;
+              let useReply = isFirst && wantReply;
+              const sent = await sendInLane(entry.bot, chatId, opts.lane, async (thread) => {
+                for (;; ) {
+                  const payloadText = useHtml ? chunk.html : chunk.plain;
+                  try {
+                    return await entry.bot.api.sendMessage(chatId, payloadText, {
+                      ...useHtml ? { parse_mode: "HTML" } : {},
+                      ...thread,
+                      ...useReply ? { reply_parameters: { message_id: replyId } } : {},
+                      ...isLast && hasMarkup ? {
+                        reply_markup: opts.replyMarkup
+                      } : {}
+                    });
+                  } catch (err) {
+                    const status = err instanceof import_grammy.GrammyError ? err.error_code : undefined;
+                    const detail = sanitizeTelegramError(err, entry.token);
+                    if (useReply && status === 400 && isTelegramReplyNotFoundError(detail)) {
+                      useReply = false;
+                      continue;
+                    }
+                    if (useHtml && status === 400 && isTelegramHtmlParseError(detail)) {
+                      useHtml = false;
+                      continue;
+                    }
+                    throw err;
+                  }
+                }
+              });
+              lastTarget = String(sent.chat.id);
+              sentIds.push(String(sent.message_id));
+              noteMessage(lastTarget, sent.message_id);
+            }
+            return {
+              ok: true,
+              messageId: sentIds[0],
+              ...sentIds.length > 1 ? { messageIds: sentIds } : {},
+              target: lastTarget
+            };
+          } catch (err) {
+            const error = sanitizeTelegramError(err, entry.token);
+            return {
+              ok: false,
+              target: chatId,
+              ...sentIds.length > 0 ? { messageId: sentIds[0], messageIds: sentIds } : {},
+              error
+            };
+          }
+        };
+        const sendMessage = async (message) => {
+          await initialTokenReady;
+          const chatId = (message.target ?? "").trim() || await resolveDefaultChatId();
+          if (isMuted()) {
+            return {
+              ok: false,
+              ...chatId ? { target: chatId } : {},
+              error: mutedError()
+            };
+          }
+          if (!chatId) {
+            return {
+              ok: false,
+              error: "\u7F3A\u5C11\u76EE\u6807 Chat ID\uFF08\u8BF7\u5148\u7ED1\u5B9A\u79C1\u804A\u6216\u7FA4\u804A\uFF09"
+            };
+          }
           const entry = getOrCreateBot();
-          if (entry) {
-            await syncBotProfile(entry.bot, activeBotKey);
+          if (!entry) {
+            return { ok: false, target: chatId, error: `\u5C1A\u672A\u914D\u7F6E ${slot.name} Bot Token` };
           }
-          const account = me.username ? `@${me.username}` : me.first_name ?? String(me.id);
-          updateStatus({ state: "connected", account });
-          ensurePollingLoop();
-          return {
-            ok: true,
-            account,
-            message: `\u5DF2\u8FDE\u63A5 Telegram Bot\uFF1A${account}`
+          const result = await sendChunkedText(entry, chatId, message.text, message.format, {
+            lane: message.lane ?? "secretary",
+            replyTo: message.replyTo,
+            replyMarkup: message.replyMarkup
+          });
+          if (result.ok) {
+            if (statusState.state !== "connected") {
+              if (!disposed && resolveToken() === entry.token) {
+                updateStatus({ ...statusState, state: "connected", error: undefined });
+              }
+            } else {
+              app.views.invalidate(TELEGRAM_PAGE_ID);
+            }
+          } else if (result.error && result.error !== "\u6D88\u606F\u5185\u5BB9\u4E3A\u7A7A" && !disposed && resolveToken() === entry.token) {
+            updateStatus({ ...statusState, state: "error", error: result.error });
+          }
+          return result;
+        };
+        const sendCard = async (target, card, options) => {
+          await initialTokenReady;
+          const chatId = target.trim() || await resolveDefaultChatId();
+          if (isMuted()) {
+            return {
+              ok: false,
+              ...chatId ? { target: chatId } : {},
+              error: mutedError()
+            };
+          }
+          if (!chatId) {
+            return { ok: false, error: "\u7F3A\u5C11\u76EE\u6807 Chat ID" };
+          }
+          const entry = getOrCreateBot();
+          if (!entry) {
+            return { ok: false, target: chatId, error: `\u5C1A\u672A\u914D\u7F6E ${slot.name} Bot Token` };
+          }
+          const keyboard = buildTelegramCardKeyboard(card);
+          const bodyLines = [card.title.trim()];
+          if (card.body.trim())
+            bodyLines.push("", card.body.trim());
+          if (card.actions.length === 0)
+            bodyLines.push("", "\u8BF7\u5728 Mira \u4E2D\u5904\u7406\u3002");
+          const result = await sendChunkedText(entry, chatId, bodyLines.join(`
+`), "plain", {
+            lane: options?.lane ?? "secretary",
+            replyMarkup: keyboard
+          });
+          if (result.ok) {
+            if (statusState.state !== "connected" && !disposed && resolveToken() === entry.token) {
+              updateStatus({ ...statusState, state: "connected", error: undefined });
+            }
+          } else if (result.error && !disposed && resolveToken() === entry.token) {
+            updateStatus({ ...statusState, state: "error", error: result.error });
+          }
+          return result;
+        };
+        const editCard = async (target, messageRef, updatedText, options) => {
+          await initialTokenReady;
+          if (isMuted()) {
+            return { ok: false, error: mutedError() };
+          }
+          const entry = getOrCreateBot();
+          if (!entry) {
+            return { ok: false, error: `\u5C1A\u672A\u914D\u7F6E ${slot.name} Bot Token` };
+          }
+          const msgId = Number(messageRef);
+          if (!Number.isInteger(msgId) || msgId <= 0) {
+            return { ok: false, error: `Invalid Telegram message_id "${messageRef}"` };
+          }
+          const activeCard = options?.card;
+          const html = activeCard ? renderCardToTelegramHtml(activeCard) : renderOutboundTextToTelegramHtml(updatedText);
+          const keyboard = activeCard ? buildTelegramCardKeyboard(activeCard) : undefined;
+          const replyMarkup = keyboard && keyboard.inline_keyboard.length > 0 ? keyboard : { inline_keyboard: [] };
+          try {
+            await entry.bot.api.editMessageText(target, msgId, html, {
+              parse_mode: "HTML",
+              reply_markup: replyMarkup
+            });
+            return { ok: true };
+          } catch (err) {
+            const error = sanitizeTelegramError(err, entry.token);
+            if (error.toLowerCase().includes("message is not modified")) {
+              return { ok: true };
+            }
+            return { ok: false, error };
+          }
+        };
+        const editText = async (target, messageId, text, options) => {
+          await initialTokenReady;
+          if (isMuted()) {
+            return { ok: false, error: mutedError() };
+          }
+          const chatId = target.trim();
+          if (!chatId) {
+            return { ok: false, error: "\u7F3A\u5C11\u76EE\u6807 Chat ID" };
+          }
+          const msgId = Number(messageId);
+          if (!Number.isInteger(msgId) || msgId <= 0) {
+            return { ok: false, error: `Invalid Telegram message_id "${messageId}"` };
+          }
+          const entry = getOrCreateBot();
+          if (!entry) {
+            return { ok: false, error: `\u5C1A\u672A\u914D\u7F6E ${slot.name} Bot Token` };
+          }
+          const plainTrimmed = sliceByCodeUnitsSafe((options?.format === "markdown" ? renderMarkdownToReadablePlain(text) : stripMiraDeepLinks(text)).trim(), TELEGRAM_MESSAGE_LIMIT)[0];
+          if (!plainTrimmed) {
+            return { ok: false, error: "\u6D88\u606F\u5185\u5BB9\u4E3A\u7A7A" };
+          }
+          const renderedHtml = renderOutboundTextToTelegramHtml(text, options?.format);
+          let useHtml = renderedHtml.length <= TELEGRAM_MESSAGE_LIMIT;
+          let retriedRateLimit = false;
+          for (;; ) {
+            if (disposed || isMuted()) {
+              return { ok: false, error: isMuted() ? mutedError() : "\u63D2\u4EF6\u5DF2\u505C\u7528" };
+            }
+            try {
+              await entry.bot.api.editMessageText(chatId, msgId, useHtml ? renderedHtml : plainTrimmed, useHtml ? { parse_mode: "HTML" } : {});
+              return { ok: true };
+            } catch (err) {
+              const status = err instanceof import_grammy.GrammyError ? err.error_code : undefined;
+              const error = sanitizeTelegramError(err, entry.token);
+              if (error.toLowerCase().includes("message is not modified")) {
+                return { ok: true };
+              }
+              if (useHtml && status === 400 && isTelegramHtmlParseError(error)) {
+                useHtml = false;
+                continue;
+              }
+              if (status === 429 && err instanceof import_grammy.GrammyError) {
+                const retryAfterSec = err.parameters?.retry_after;
+                const retryAfterMs = typeof retryAfterSec === "number" && Number.isFinite(retryAfterSec) && retryAfterSec > 0 ? Math.ceil(retryAfterSec * 1000) : undefined;
+                if (!retriedRateLimit && retryAfterSec !== undefined && retryAfterSec > 0 && retryAfterSec <= 30) {
+                  retriedRateLimit = true;
+                  await waitMsCancellable(retryAfterMs);
+                  continue;
+                }
+                return {
+                  ok: false,
+                  error,
+                  ...retryAfterMs !== undefined ? { retryAfterMs } : {}
+                };
+              }
+              return { ok: false, error };
+            }
+          }
+        };
+        const sendImages = async (target, images, options) => {
+          await initialTokenReady;
+          const chatId = target.trim() || await resolveDefaultChatId();
+          if (isMuted()) {
+            return {
+              ok: false,
+              ...chatId ? { target: chatId } : {},
+              error: mutedError()
+            };
+          }
+          if (!chatId) {
+            return { ok: false, error: "\u7F3A\u5C11\u76EE\u6807 Chat ID" };
+          }
+          const validated = validateOutboundImages(images);
+          if (!validated.ok) {
+            return { ok: false, target: chatId, error: validated.error };
+          }
+          const entry = getOrCreateBot();
+          if (!entry) {
+            return { ok: false, target: chatId, error: `\u5C1A\u672A\u914D\u7F6E ${slot.name} Bot Token` };
+          }
+          const lane = options?.lane ?? "secretary";
+          const rawCaption = typeof options?.caption === "string" ? options.caption : "";
+          const [firstCaption, extraCaption] = rawCaption.length > 0 ? sliceByCodeUnitsSafe(rawCaption, TELEGRAM_CAPTION_LIMIT) : ["", ""];
+          const replyId = options?.replyTo ? Number(options.replyTo) : Number.NaN;
+          let wantReply = Number.isInteger(replyId) && replyId > 0;
+          let captionPending = firstCaption.length > 0;
+          const stills = validated.items.filter((i) => i.mimeType !== "image/gif");
+          const gifs = validated.items.filter((i) => i.mimeType === "image/gif");
+          const sentIds = [];
+          let lastTarget = chatId;
+          const callWithOptionalReply = async (invoke) => {
+            if (!wantReply)
+              return invoke(false);
+            try {
+              return await invoke(true);
+            } catch (err) {
+              const status = err instanceof import_grammy.GrammyError ? err.error_code : undefined;
+              const detail = sanitizeTelegramError(err, entry.token);
+              if (status === 400 && isTelegramReplyNotFoundError(detail)) {
+                return invoke(false);
+              }
+              throw err;
+            }
           };
-        }
-      };
-      const clearTokenCmd = {
-        id: "telegram.clearToken",
-        domain: "telegram",
-        action: "clearToken",
-        kind: "command",
-        description: "Remove the stored Telegram Bot Token from the keychain",
-        inputSchema: { type: "object", properties: {} },
-        handler: async () => {
-          if (app.secrets)
-            await app.secrets.delete(SECRET_BOT_TOKEN_KEY);
           try {
-            await app.storage.set(STORAGE_LEGACY_MIGRATED_KEY, true);
-          } catch {}
+            if (stills.length === 1) {
+              const one = stills[0];
+              const cap = captionPending ? firstCaption : undefined;
+              const sent = await sendInLane(entry.bot, chatId, lane, (thread) => callWithOptionalReply((withReply) => entry.bot.api.sendPhoto(chatId, new import_grammy.InputFile(one.data, one.fileName), {
+                ...thread,
+                ...cap ? { caption: cap } : {},
+                ...withReply ? { reply_parameters: { message_id: replyId } } : {}
+              })));
+              lastTarget = String(sent.chat.id);
+              sentIds.push(String(sent.message_id));
+              noteMessage(lastTarget, sent.message_id);
+              captionPending = false;
+            } else if (stills.length > 1) {
+              const cap = captionPending ? firstCaption : undefined;
+              const mediaGroup = stills.map((item, idx) => ({
+                type: "photo",
+                media: new import_grammy.InputFile(item.data, item.fileName),
+                ...idx === 0 && cap ? { caption: cap } : {}
+              }));
+              const sentList = await sendInLane(entry.bot, chatId, lane, (thread) => callWithOptionalReply((withReply) => entry.bot.api.sendMediaGroup(chatId, mediaGroup, {
+                ...thread,
+                ...withReply ? { reply_parameters: { message_id: replyId } } : {}
+              })));
+              for (const msg of sentList) {
+                lastTarget = String(msg.chat.id);
+                sentIds.push(String(msg.message_id));
+                noteMessage(lastTarget, msg.message_id);
+              }
+              captionPending = false;
+            }
+            if (stills.length > 0)
+              wantReply = false;
+            for (const gif of gifs) {
+              const cap = captionPending ? firstCaption : undefined;
+              const sent = await sendInLane(entry.bot, chatId, lane, (thread) => callWithOptionalReply((withReply) => entry.bot.api.sendAnimation(chatId, new import_grammy.InputFile(gif.data, gif.fileName), {
+                ...thread,
+                ...cap ? { caption: cap } : {},
+                ...withReply ? { reply_parameters: { message_id: replyId } } : {}
+              })));
+              lastTarget = String(sent.chat.id);
+              sentIds.push(String(sent.message_id));
+              noteMessage(lastTarget, sent.message_id);
+              captionPending = false;
+              wantReply = false;
+            }
+            if (extraCaption.trim().length > 0) {
+              const tailResult = await sendChunkedText(entry, chatId, extraCaption, "plain", { lane });
+              if (!tailResult.ok) {
+                const tailIds = tailResult.messageIds ?? (tailResult.messageId ? [tailResult.messageId] : []);
+                return {
+                  ok: false,
+                  target: lastTarget,
+                  ...sentIds.length > 0 ? {
+                    messageId: sentIds[0],
+                    messageIds: [...sentIds, ...tailIds]
+                  } : {},
+                  error: tailResult.error
+                };
+              }
+              if (tailResult.messageIds) {
+                sentIds.push(...tailResult.messageIds);
+              } else if (tailResult.messageId) {
+                sentIds.push(tailResult.messageId);
+              }
+            }
+            return {
+              ok: true,
+              messageId: sentIds[0],
+              messageIds: sentIds,
+              target: lastTarget
+            };
+          } catch (err) {
+            const error = sanitizeTelegramError(err, entry.token);
+            return {
+              ok: false,
+              target: chatId,
+              ...sentIds.length > 0 ? { messageId: sentIds[0], messageIds: sentIds } : {},
+              error
+            };
+          }
+        };
+        const sendTyping = async (target, options) => {
+          await initialTokenReady;
+          if (isMuted())
+            return;
+          const entry = getOrCreateBot();
+          const chatId = target.trim();
+          if (!entry || !chatId)
+            return;
+          const threadId = await forumTopics.threadFor(entry.bot.api, chatId, options?.lane ?? "secretary").catch(() => {
+            return;
+          });
+          await entry.bot.api.sendChatAction(chatId, "typing", threadId === undefined ? {} : { message_thread_id: threadId }).catch(() => {});
+        };
+        const syncTopics = async (target) => {
+          await initialTokenReady;
+          const entry = getOrCreateBot();
+          const chatId = target.trim();
+          if (!entry || !chatId)
+            return forumTopics.view(chatId);
+          return forumTopics.sync(entry.bot.api, chatId);
+        };
+        const clearChat = async (target) => {
+          await initialTokenReady;
+          const entry = getOrCreateBot();
+          if (!entry)
+            return { ok: false, error: `\u5C1A\u672A\u914D\u7F6E ${slot.name} Bot Token` };
+          const chatId = target.trim();
+          await forumTopics.reset(entry.bot.api, chatId);
+          const latest = latestMessageIdByChat.get(chatId) ?? 0;
+          if (!chatId || latest <= 0)
+            return { ok: true };
+          const lowest = Math.max(1, latest - MAX_CLEAR_MESSAGES + 1);
+          for (let end = latest;end >= lowest; end -= DELETE_BATCH_SIZE) {
+            const ids = [];
+            for (let id = end;id > end - DELETE_BATCH_SIZE && id >= lowest; id--)
+              ids.push(id);
+            await entry.bot.api.deleteMessages(chatId, ids).catch(() => {});
+          }
+          latestMessageIdByChat.delete(chatId);
+          return { ok: true };
+        };
+        const pollUpdates = async (waitSeconds = 0, signal) => {
+          await initialTokenReady;
+          const entry = getOrCreateBot();
+          if (!entry) {
+            return {
+              ok: false,
+              received: 0,
+              message: `\u5C1A\u672A\u914D\u7F6E ${slot.name} Bot Token`
+            };
+          }
+          const prevOffset = await app.storage.get(slot.offsetKey) ?? 0;
           try {
-            await legacySecretsService?.delete?.("telegram:botToken");
-          } catch {}
-          cachedSecretToken = "";
-          activeBot = null;
-          activeBotKey = "";
-          configuredBotKey = "";
+            if (!entry.bot.isInited()) {
+              await entry.bot.init();
+            }
+            if (disposed || signal?.aborted || resolveToken() !== entry.token) {
+              return { ok: true, received: 0, message: "\u8F6E\u8BE2\u5DF2\u505C\u6B62" };
+            }
+            const account = recordBotInfo(entry.bot.botInfo);
+            await syncBotProfile(entry.bot, entry.key);
+            const updates = await entry.bot.api.getUpdates({
+              ...prevOffset > 0 ? { offset: prevOffset + 1 } : {},
+              timeout: waitSeconds,
+              allowed_updates: ["message", "callback_query", "my_chat_member"]
+            }, signal);
+            const migrations = new Map;
+            for (const update of updates) {
+              const migration = readMigration(update.message);
+              if (migration)
+                migrations.set(migration.to, migration.from);
+            }
+            batchMigrations = migrations;
+            let maxUpdateId = prevOffset;
+            for (const update of updates) {
+              if (disposed || signal?.aborted || resolveToken() !== entry.token) {
+                break;
+              }
+              if (update.update_id > maxUpdateId) {
+                maxUpdateId = update.update_id;
+              }
+              const migration = readMigration(update.message);
+              if (migration) {
+                await followMigration(migration, update.message.date * 1000);
+              }
+              await entry.bot.handleUpdate(update);
+            }
+            if (maxUpdateId > prevOffset) {
+              await app.storage.set(slot.offsetKey, maxUpdateId);
+            }
+            if (disposed || signal?.aborted || resolveToken() !== entry.token) {
+              return { ok: true, received: 0, message: "\u8F6E\u8BE2\u5DF2\u505C\u6B62" };
+            }
+            if (updates.length > 0) {
+              app.views.invalidate(TELEGRAM_PAGE_ID);
+            }
+            if (statusState.state !== "connected" || !statusState.account) {
+              updateStatus({ ...statusState, state: "connected", account, error: undefined });
+            }
+            return {
+              ok: true,
+              received: updates.length,
+              message: updates.length > 0 ? `\u5DF2\u5904\u7406 ${updates.length} \u6761 ${slot.name} \u66F4\u65B0` : `\u6682\u65E0\u65B0\u7684 ${slot.name} \u6D88\u606F`
+            };
+          } catch (err) {
+            if (disposed || signal?.aborted || resolveToken() !== entry.token) {
+              return { ok: true, received: 0, message: "\u8F6E\u8BE2\u5DF2\u505C\u6B62" };
+            }
+            const msg = sanitizeTelegramError(err, entry.token);
+            updateStatus({ ...statusState, state: "error", error: msg });
+            return { ok: false, received: 0, message: msg };
+          }
+        };
+        const stopPollingLoop = () => {
+          if (pollLoopAbort) {
+            pollLoopAbort.abort();
+            pollLoopAbort = null;
+          }
+        };
+        const ensurePollingLoop = () => {
           stopPollingLoop();
-          updateStatus({ state: "disconnected", account: undefined, error: undefined });
-          return { ok: true, configured: false };
+          if (disposed || !slotRegistered || options.autoPoll === false || !resolveToken()) {
+            return;
+          }
+          const controller = new AbortController;
+          pollLoopAbort = controller;
+          const waitSec = options.longPollTimeoutSeconds ?? 20;
+          (async () => {
+            let backoffMs = Math.max(1, ctx.config.pollIntervalSeconds) * 1000;
+            while (!controller.signal.aborted && !disposed) {
+              const res = await pollUpdates(waitSec, controller.signal);
+              if (controller.signal.aborted || disposed)
+                break;
+              if (res.ok) {
+                backoffMs = Math.max(1, ctx.config.pollIntervalSeconds) * 1000;
+                if (waitSec === 0) {
+                  await new Promise((r) => setTimeout(r, backoffMs));
+                }
+              } else {
+                await new Promise((r) => setTimeout(r, backoffMs));
+                backoffMs = Math.min(30000, backoffMs * 2);
+              }
+            }
+          })();
+        };
+        const readSecondBotDisabled = async () => {
+          if (slot.isPrimary)
+            return false;
+          try {
+            return Boolean(await app.storage.get(STORAGE_SECOND_BOT_DISABLED_KEY));
+          } catch {
+            return false;
+          }
+        };
+        const persistSecondBotDisabled = async (disabled) => {
+          if (slot.isPrimary)
+            return;
+          secondBotExplicitlyDisabled = disabled;
+          try {
+            await app.storage.set(STORAGE_SECOND_BOT_DISABLED_KEY, disabled);
+          } catch {}
+        };
+        const activateSlotContributions = (notify = true) => {
+          if (slotRegistered)
+            return;
+          slotRegistered = true;
+          contributionUnsubs = [
+            ctx.contribute(CHANNEL_CONTRIBUTION_POINT, provider),
+            ctx.contribute(COMMAND_CONTRIBUTION_POINT, testCmd),
+            ctx.contribute(COMMAND_CONTRIBUTION_POINT, pollCmd),
+            ctx.contribute(COMMAND_CONTRIBUTION_POINT, setTokenCmd),
+            ctx.contribute(COMMAND_CONTRIBUTION_POINT, clearTokenCmd),
+            ctx.contribute(COMMAND_CONTRIBUTION_POINT, tokenStatusCmd)
+          ];
+          if (notify) {
+            app.channels.notifyUpdated(slot.id);
+            app.views.invalidate(TELEGRAM_PAGE_ID);
+          }
+        };
+        const deactivateSlotContributions = () => {
+          stopPollingLoop();
+          clearAllTransientBuffers();
+          clearRetryTimers();
+          imageRefs.clear();
+          inboundSubscribers.clear();
+          if (!slotRegistered)
+            return;
+          slotRegistered = false;
+          const unsubs = contributionUnsubs;
+          contributionUnsubs = [];
+          for (const unsub of unsubs) {
+            unsub();
+          }
+          app.channels.notifyUpdated(slot.id);
+          app.views.invalidate(TELEGRAM_PAGE_ID);
+        };
+        const startActiveBotIfReady = async () => {
+          if (disposed || !slotRegistered)
+            return;
+          const token = resolveToken();
+          const hasToken = Boolean(token);
+          if (hasToken && !slot.isPrimary) {
+            await Promise.all(runtimes.filter((r) => r.slot.isPrimary).map((r) => r.waitReady()));
+            if (disposed || !slotRegistered)
+              return;
+            const conflict = findDuplicateSlotSync(slot.id, token, knownBotId);
+            if (conflict) {
+              stopPollingLoop();
+              updateStatus({
+                state: "error",
+                error: duplicateTokenMessage(conflict.name, slot.name)
+              });
+              return;
+            }
+          }
+          statusState = {
+            ...statusState,
+            state: hasToken ? "connected" : "disconnected",
+            pushReachable: hasToken,
+            error: undefined,
+            updatedAt: Date.now()
+          };
+          if (hasToken) {
+            ensurePollingLoop();
+            app.channels.notifyUpdated(slot.id);
+            testConnection().catch(() => {});
+          } else if (slot.isPrimary) {
+            app.channels.notifyUpdated(slot.id);
+          }
+        };
+        initialTokenReady = (async () => {
+          await refreshSecretToken();
+          if (!slot.isPrimary) {
+            const storedDisabled = await readSecondBotDisabled();
+            if (!secondBotToggleTouched && !prevEnableSecondBot) {
+              secondBotExplicitlyDisabled = storedDisabled;
+            }
+          }
+        })();
+        initialTokenReady.then(async () => {
+          if (disposed)
+            return;
+          const hasToken = Boolean(resolveToken());
+          if (!slot.isPrimary) {
+            const shouldEnable = prevEnableSecondBot || hasToken && !secondBotExplicitlyDisabled;
+            if (!shouldEnable) {
+              statusState = {
+                state: "disconnected",
+                pushReachable: false,
+                updatedAt: Date.now()
+              };
+              return;
+            }
+            if (!slotRegistered) {
+              activateSlotContributions(true);
+            }
+          }
+          await startActiveBotIfReady();
+          if (slot.migrateLegacy && (!readLegacyString("botToken") || await readKeychainToken())) {
+            await pruneLegacySettings();
+          }
+        });
+        const loadInboundImage = async (ref, loadOpts) => {
+          await initialTokenReady;
+          const maxBytes = loadOpts?.maxBytes;
+          if (typeof maxBytes !== "number" || !Number.isFinite(maxBytes) || maxBytes <= 0) {
+            throw new Error("Invalid maxBytes limit");
+          }
+          const callerSignal = loadOpts.signal;
+          if (callerSignal?.aborted) {
+            throw new Error("Image download aborted");
+          }
+          const refEntry = resolveImageRef(ref);
+          if (!refEntry) {
+            throw new Error("Image reference is invalid or expired");
+          }
+          const entry = getOrCreateBot();
+          if (!entry) {
+            throw new Error(`\u5C1A\u672A\u914D\u7F6E ${slot.name} Bot Token`);
+          }
+          const combinedController = new AbortController;
+          let abortedBySize = false;
+          let abortedByTimeout = false;
+          let abortedByCaller = false;
+          const onCallerAbort = () => {
+            abortedByCaller = true;
+            combinedController.abort();
+          };
+          callerSignal?.addEventListener("abort", onCallerAbort, { once: true });
+          const timeoutTimer = setTimeout(() => {
+            abortedByTimeout = true;
+            combinedController.abort();
+          }, Math.max(1, imageDownloadTimeoutMs));
+          let downloadUrl;
+          try {
+            const fileInfo = await entry.bot.api.getFile(refEntry.fileId, combinedController.signal);
+            if (typeof fileInfo.file_size === "number" && Number.isFinite(fileInfo.file_size) && fileInfo.file_size > maxBytes) {
+              throw new Error(`Image exceeds maxBytes limit (${maxBytes})`);
+            }
+            const safeFilePath = sanitizeTelegramFilePath(fileInfo.file_path);
+            if (!safeFilePath) {
+              throw new Error("Telegram returned an invalid file path");
+            }
+            const apiRoot = normalizeBaseUrl(ctx.config.apiBaseUrl);
+            downloadUrl = `${apiRoot}/file/bot${entry.token}/${safeFilePath}`;
+            const res = await fetchFn(downloadUrl, {
+              signal: combinedController.signal,
+              redirect: "manual"
+            });
+            if (res.status >= 300 && res.status < 400) {
+              await res.body?.cancel().catch(() => {});
+              throw new Error("Image download redirect rejected");
+            }
+            if (!res.ok) {
+              await res.body?.cancel().catch(() => {});
+              throw new Error(`Image download failed (HTTP ${res.status})`);
+            }
+            const contentLengthHeader = res.headers.get("content-length");
+            if (contentLengthHeader) {
+              const declaredLength = Number(contentLengthHeader.trim());
+              if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+                await res.body?.cancel().catch(() => {});
+                throw new Error(`Image exceeds maxBytes limit (${maxBytes})`);
+              }
+            }
+            let data;
+            if (res.body) {
+              const reader = res.body.getReader();
+              const chunks = [];
+              let total = 0;
+              try {
+                while (true) {
+                  const { done, value } = await reader.read();
+                  if (done)
+                    break;
+                  if (!value || value.byteLength === 0)
+                    continue;
+                  total += value.byteLength;
+                  if (total > maxBytes) {
+                    abortedBySize = true;
+                    combinedController.abort();
+                    await reader.cancel().catch(() => {});
+                    throw new Error(`Image exceeds maxBytes limit (${maxBytes})`);
+                  }
+                  chunks.push(value);
+                }
+              } finally {
+                reader.releaseLock();
+              }
+              data = concatChunks(chunks, total);
+            } else {
+              const buf = new Uint8Array(await res.arrayBuffer());
+              if (buf.byteLength > maxBytes) {
+                throw new Error(`Image exceeds maxBytes limit (${maxBytes})`);
+              }
+              data = buf;
+            }
+            const detectedMime = detectImageMimeType(data);
+            if (!detectedMime) {
+              throw new Error("Downloaded file is not a supported image (JPEG, PNG, or WebP)");
+            }
+            return { mimeType: detectedMime, data };
+          } catch (err) {
+            if (abortedBySize) {
+              throw new Error(`Image exceeds maxBytes limit (${maxBytes})`);
+            }
+            if (abortedByTimeout) {
+              throw new Error("Image download timed out");
+            }
+            if (abortedByCaller) {
+              throw new Error("Image download aborted");
+            }
+            throw new Error(sanitizeTelegramError(err, entry.token, downloadUrl));
+          } finally {
+            clearTimeout(timeoutTimer);
+            callerSignal?.removeEventListener("abort", onCallerAbort);
+          }
+        };
+        const provider = {
+          id: slot.id,
+          name: slot.name,
+          description: slot.description,
+          icon: "send",
+          caps: {
+            buttons: true,
+            proactive: true,
+            markdown: true
+          },
+          groupBinding: {
+            command(code) {
+              const username = currentBotUsername();
+              return username ? `/bind@${username} ${code}` : undefined;
+            },
+            pendingChanged(pending) {
+              pendingBindExpiresAt = pending?.expiresAt ?? 0;
+            }
+          },
+          setup(language) {
+            const zh = language === "zh";
+            return {
+              configured: Boolean(resolveToken()),
+              label: "Bot Token",
+              guide: slot.isPrimary ? zh ? "\u5728 Telegram \u5411 @BotFather \u53D1\u9001 /newbot \u521B\u5EFA\u673A\u5668\u4EBA\uFF0C\u5C06\u83B7\u5F97\u7684 Bot Token \u7C98\u8D34\u5230\u4E0B\u65B9\uFF08\u4EC5\u5B58\u5165\u7CFB\u7EDF\u94A5\u5319\u4E32\uFF0C\u4FDD\u5B58\u540E\u81EA\u52A8\u5F00\u542F\u6D88\u606F\u63A5\u6536\uFF09\u3002" : "Send /newbot to @BotFather in Telegram, then paste the Bot Token below. It is stored only in your system keychain and polling starts automatically." : zh ? "\u4E3A\u300CTelegram 2\u300D\u521B\u5EFA\u53E6\u4E00\u4E2A\u72EC\u7ACB\u7684\u673A\u5668\u4EBA\uFF1A\u5728 Telegram \u5411 @BotFather \u53D1\u9001 /newbot\uFF0C\u5C06\u65B0\u7684 Bot Token \u7C98\u8D34\u5230\u4E0B\u65B9\uFF08\u987B\u4E0E Telegram \u4F7F\u7528\u4E0D\u540C\u673A\u5668\u4EBA\uFF0C\u4EC5\u5B58\u5165\u7CFB\u7EDF\u94A5\u5319\u4E32\uFF0C\u4FDD\u5B58\u540E\u81EA\u52A8\u5F00\u542F\u6D88\u606F\u63A5\u6536\uFF09\u3002" : "Create a separate bot for Telegram 2 by sending /newbot to @BotFather, then paste its Bot Token below. Must be a different bot than Telegram; stored only in your system keychain and polling starts automatically.",
+              placeholder: "123456789:ABCdefGHIjklMNOpqrSTUvwxYZ",
+              saveCommand: `${slot.commandDomain}.setToken`,
+              clearCommand: `${slot.commandDomain}.clearToken`
+            };
+          },
+          status: () => statusState,
+          send: (msg) => sendMessage(msg),
+          sendCard: (target, card, options) => sendCard(target, card, options),
+          editCard: (target, messageRef, updatedText, options) => editCard(target, messageRef, updatedText, options),
+          editText: (target, messageId, text, options) => editText(target, messageId, text, options),
+          sendImages: (target, images, options) => sendImages(target, images, options),
+          sendTyping: (target, options) => sendTyping(target, options),
+          topics: (target) => forumTopics.view(target.trim()),
+          syncTopics: (target) => syncTopics(target),
+          clearChat: (target) => clearChat(target),
+          loadInboundImage: (ref, loadOpts) => loadInboundImage(ref, loadOpts),
+          onInbound(handler) {
+            inboundSubscribers.add(handler);
+            if (slotRegistered && !pollLoopAbort && resolveToken()) {
+              ensurePollingLoop();
+            }
+            return () => {
+              inboundSubscribers.delete(handler);
+            };
+          },
+          async listTargets() {
+            const { peerId, chatType } = await resolveBinding();
+            const label = chatType === "group" ? "\u5DF2\u7ED1\u5B9A\u7FA4\u804A" : "\u5DF2\u7ED1\u5B9A\u79C1\u804A";
+            return peerId ? [{ id: peerId, name: `${label} (${peerId})` }] : [];
+          }
+        };
+        if (slot.isPrimary) {
+          const page = {
+            id: TELEGRAM_PAGE_ID,
+            pluginId: TELEGRAM_CHANNEL_ID,
+            slot: UI_PAGE_CONTRIBUTION_POINT,
+            scope: "global",
+            title: "Telegram",
+            description: "\u53D1\u9001 Telegram \u6D88\u606F\u5E76\u67E5\u770B\u901A\u9053\u52A8\u6001",
+            icon: "send",
+            order: 30,
+            async render() {
+              const hasToken = Boolean(resolveToken());
+              const recent = app.channels.listMessages({
+                channelId: TELEGRAM_CHANNEL_ID,
+                limit: 30
+              });
+              const blocks = [];
+              if (!hasToken) {
+                blocks.push({
+                  type: "notice",
+                  tone: "warning",
+                  title: "\u5C1A\u672A\u914D\u7F6E Telegram Bot Token",
+                  message: "\u8BF7\u5728\u300C\u8BBE\u7F6E \u2192 \u8FDC\u7A0B\u8BBF\u95EE\u4E0E\u8BBE\u5907\u300D\u914D\u7F6E\u4ECE @BotFather \u83B7\u53D6\u7684 Bot Token \u5E76\u751F\u6210\u7ED1\u5B9A\u7801\uFF0C\u7ED1\u5B9A\u672C\u4EBA\u79C1\u804A\u6216\u7FA4\u804A\uFF08\u6216\u8FD0\u884C mira telegram setToken --key-stdin\uFF09\u3002"
+                });
+              }
+              blocks.push({
+                type: "key-value",
+                title: "\u901A\u9053\u72B6\u6001",
+                entries: [
+                  {
+                    label: "\u8FDE\u63A5\u72B6\u6001",
+                    value: statusState.state === "connected" ? "\u5DF2\u5C31\u7EEA" : statusState.state === "error" ? `\u5F02\u5E38\uFF1A${statusState.error ?? "\u672A\u77E5\u9519\u8BEF"}` : "\u672A\u914D\u7F6E"
+                  },
+                  {
+                    label: "Bot \u8D26\u53F7",
+                    value: statusState.account ?? (hasToken ? "\u70B9\u51FB\u300C\u6D4B\u8BD5\u8FDE\u63A5\u300D\u9A8C\u8BC1" : "\u672A\u8FDE\u63A5"),
+                    mono: true
+                  }
+                ]
+              });
+              const secondary = runtimes.find((r) => !r.slot.isPrimary);
+              const secondaryActive = Boolean(secondary?.isActive());
+              const secondaryHasToken = Boolean(secondary?.getToken());
+              const secondaryStatus = secondary?.getStatus();
+              const showSecondary = secondary !== undefined && secondaryActive && (secondaryHasToken || secondaryStatus?.state === "error");
+              if (showSecondary && secondary && secondaryStatus) {
+                blocks.push({
+                  type: "key-value",
+                  title: `${secondary.slot.name} \u901A\u9053\u72B6\u6001`,
+                  entries: [
+                    {
+                      label: "\u8FDE\u63A5\u72B6\u6001",
+                      value: secondaryStatus.state === "connected" ? "\u5DF2\u5C31\u7EEA" : secondaryStatus.state === "error" ? `\u5F02\u5E38\uFF1A${secondaryStatus.error ?? "\u672A\u77E5\u9519\u8BEF"}` : "\u672A\u914D\u7F6E"
+                    },
+                    {
+                      label: "Bot \u8D26\u53F7",
+                      value: secondaryStatus.account ?? (secondaryHasToken ? "\u70B9\u51FB\u300C\u6D4B\u8BD5\u8FDE\u63A5\u300D\u9A8C\u8BC1" : "\u672A\u8FDE\u63A5"),
+                      mono: true
+                    }
+                  ]
+                });
+              }
+              blocks.push({
+                type: "list",
+                title: "\u6700\u8FD1\u6D88\u606F\u8BB0\u5F55",
+                emptyMessage: "\u6682\u65E0\u6536\u53D1\u8BB0\u5F55",
+                items: recent.slice().reverse().map((m) => ({
+                  id: m.id,
+                  title: m.text,
+                  subtitle: m.direction === "inbound" ? `\u6765\u81EA ${m.senderName ?? "Telegram"} \xB7 Chat ${m.target}` : `\u53D1\u9001\u81F3 Chat ${m.target}`,
+                  badges: [
+                    {
+                      label: m.direction === "inbound" ? "\u6536\u5230" : "\u53D1\u51FA",
+                      tone: m.direction === "inbound" ? "brand" : "success"
+                    }
+                  ],
+                  meta: new Date(m.timestamp).toLocaleTimeString()
+                }))
+              });
+              if (showSecondary && secondary) {
+                const secondaryRecent = app.channels.listMessages({
+                  channelId: secondary.slot.id,
+                  limit: 30
+                });
+                blocks.push({
+                  type: "list",
+                  title: `${secondary.slot.name} \u6700\u8FD1\u6D88\u606F\u8BB0\u5F55`,
+                  emptyMessage: "\u6682\u65E0\u6536\u53D1\u8BB0\u5F55",
+                  items: secondaryRecent.slice().reverse().map((m) => ({
+                    id: m.id,
+                    title: m.text,
+                    subtitle: m.direction === "inbound" ? `\u6765\u81EA ${m.senderName ?? secondary.slot.name} \xB7 Chat ${m.target}` : `\u53D1\u9001\u81F3 Chat ${m.target}`,
+                    badges: [
+                      {
+                        label: m.direction === "inbound" ? "\u6536\u5230" : "\u53D1\u51FA",
+                        tone: m.direction === "inbound" ? "brand" : "success"
+                      }
+                    ],
+                    meta: new Date(m.timestamp).toLocaleTimeString()
+                  }))
+                });
+              }
+              return {
+                title: "Telegram",
+                subtitle: statusState.account ? `Bot ${statusState.account} \xB7 \u6D88\u606F\u4E0E\u8FDC\u7A0B\u63A7\u5236\u901A\u9053` : "Telegram Bot \u6D88\u606F\u4E0E\u8FDC\u7A0B\u63A7\u5236\u901A\u9053",
+                headerActions: [
+                  {
+                    id: "test-connection",
+                    label: "\u6D4B\u8BD5\u8FDE\u63A5",
+                    icon: "globe",
+                    variant: "default",
+                    disabled: !hasToken
+                  },
+                  {
+                    id: "poll-now",
+                    label: "\u62C9\u53D6\u6D88\u606F",
+                    icon: "refresh-cw",
+                    variant: "default",
+                    disabled: !hasToken
+                  },
+                  ...showSecondary && secondaryHasToken ? [
+                    {
+                      id: "test-connection-2",
+                      label: `\u6D4B\u8BD5 ${secondary.slot.name}`,
+                      icon: "globe",
+                      variant: "default"
+                    },
+                    {
+                      id: "poll-now-2",
+                      label: `\u62C9\u53D6 ${secondary.slot.name}`,
+                      icon: "refresh-cw",
+                      variant: "default"
+                    }
+                  ] : [],
+                  {
+                    id: "open-settings",
+                    label: "\u8BBE\u7F6E",
+                    icon: "settings",
+                    variant: "ghost"
+                  }
+                ],
+                blocks
+              };
+            },
+            async onAction(actionId, payload) {
+              if (actionId === "open-settings") {
+                return {
+                  ok: true,
+                  refresh: false,
+                  navigate: { kind: "plugin-settings", pluginId: TELEGRAM_CHANNEL_ID }
+                };
+              }
+              if (actionId === "test-connection") {
+                const res = await testConnection();
+                return {
+                  ok: res.ok,
+                  message: res.message,
+                  tone: res.ok ? "success" : "danger"
+                };
+              }
+              if (actionId === "poll-now") {
+                const res = await pollUpdates(0);
+                return {
+                  ok: res.ok,
+                  message: res.message,
+                  tone: res.ok ? "success" : "danger"
+                };
+              }
+              if (actionId === "test-connection-2" || actionId === "poll-now-2") {
+                const secondary = runtimes.find((r) => !r.slot.isPrimary);
+                if (!secondary) {
+                  return { ok: false, message: "\u672A\u627E\u5230\u7B2C\u4E8C\u4E2A Telegram \u6E20\u9053", tone: "warning" };
+                }
+                const res = actionId === "test-connection-2" ? await secondary.testConnection() : await secondary.pollUpdates(0);
+                return {
+                  ok: res.ok,
+                  message: res.message,
+                  tone: res.ok ? "success" : "danger"
+                };
+              }
+              if (actionId === "send") {
+                const text = String(payload.text ?? "").trim();
+                if (!text) {
+                  return { ok: false, message: "\u8BF7\u8F93\u5165\u6D88\u606F\u5185\u5BB9", tone: "warning" };
+                }
+                const target = typeof payload.target === "string" && payload.target.trim().length > 0 ? payload.target.trim() : undefined;
+                const res = await app.channels.send(TELEGRAM_CHANNEL_ID, {
+                  text,
+                  ...target ? { target } : {}
+                });
+                return {
+                  ok: res.ok,
+                  message: res.ok ? "\u6D88\u606F\u5DF2\u53D1\u9001\u81F3 Telegram" : res.error ?? "\u53D1\u9001\u5931\u8D25",
+                  tone: res.ok ? "success" : "danger"
+                };
+              }
+              return {
+                ok: false,
+                message: `\u672A\u77E5\u64CD\u4F5C\uFF1A${actionId}`,
+                tone: "warning"
+              };
+            }
+          };
+          ctx.contribute(UI_PAGE_CONTRIBUTION_POINT, page);
         }
+        const domain = slot.commandDomain;
+        const testCmd = {
+          id: `${domain}.test`,
+          domain,
+          action: "test",
+          kind: "command",
+          description: `Verify ${slot.name} Bot Token connectivity via getMe`,
+          inputSchema: { type: "object", properties: {} },
+          handler: () => testConnection()
+        };
+        const pollCmd = {
+          id: `${domain}.poll`,
+          domain,
+          action: "poll",
+          kind: "command",
+          description: `Pull pending inbound messages and button callbacks for ${slot.name} once`,
+          inputSchema: { type: "object", properties: {} },
+          handler: () => pollUpdates(0)
+        };
+        const setTokenCmd = {
+          id: `${domain}.setToken`,
+          domain,
+          action: "setToken",
+          kind: "command",
+          description: `Store ${slot.name} Bot Token in the system keychain`,
+          positionalArgs: ["apiKey"],
+          inputSchema: {
+            type: "object",
+            properties: {
+              apiKey: {
+                type: "string",
+                description: "Telegram Bot Token (or pass via --key-stdin)"
+              }
+            },
+            required: ["apiKey"]
+          },
+          handler: async (params) => {
+            const raw = params && typeof params === "object" && "apiKey" in params ? String(params.apiKey ?? "").trim() : "";
+            if (!raw) {
+              throw new Error("Bot token cannot be empty");
+            }
+            await Promise.all(runtimes.map((r) => r.waitReady()));
+            const preConflict = await findDuplicateSlot(slot.id, raw);
+            if (preConflict) {
+              return {
+                ok: false,
+                message: duplicateTokenMessage(preConflict.name, slot.name)
+              };
+            }
+            const apiRoot = normalizeBaseUrl(ctx.config.apiBaseUrl);
+            const candidateBot = new import_grammy.Bot(raw, {
+              client: {
+                apiRoot,
+                fetch: fetchFn,
+                baseFetchConfig: {}
+              }
+            });
+            let me;
+            try {
+              me = await candidateBot.api.getMe();
+            } catch (err) {
+              const msg = sanitizeTelegramError(err, raw);
+              if (!resolveToken()) {
+                updateStatus({ state: "error", error: msg });
+              }
+              return { ok: false, message: msg };
+            }
+            const conflict = findDuplicateSlotSync(slot.id, raw, me.id);
+            if (conflict) {
+              return {
+                ok: false,
+                message: duplicateTokenMessage(conflict.name, slot.name)
+              };
+            }
+            const prevToken = cachedSecretToken;
+            const prevBotId = knownBotId ?? extractBotId(prevToken);
+            cachedSecretToken = raw;
+            try {
+              if (app.secrets) {
+                await app.secrets.set(slot.secretKey, raw);
+              }
+            } catch (err) {
+              cachedSecretToken = prevToken;
+              throw err;
+            }
+            if (prevToken !== raw) {
+              latestMessageIdByChat.clear();
+              recentCardPresses.clear();
+            }
+            if (prevBotId !== undefined && prevBotId !== me.id) {
+              imageRefs.clear();
+              clearAllTransientBuffers();
+              clearRetryTimers();
+              try {
+                await app.storage.set(slot.offsetKey, 0);
+              } catch {}
+            } else if (prevBotId === undefined && prevToken !== raw) {
+              imageRefs.clear();
+              clearAllTransientBuffers();
+              clearRetryTimers();
+            }
+            resetActiveBot();
+            const entry = getOrCreateBot();
+            const account = recordBotInfo(me);
+            if (entry) {
+              await syncBotProfile(entry.bot, entry.key);
+            }
+            updateStatus({ state: "connected", account });
+            ensurePollingLoop();
+            return {
+              ok: true,
+              account,
+              message: `\u5DF2\u8FDE\u63A5 ${slot.name} Bot\uFF1A${account}`
+            };
+          }
+        };
+        const clearTokenCmd = {
+          id: `${domain}.clearToken`,
+          domain,
+          action: "clearToken",
+          kind: "command",
+          description: `Remove the stored ${slot.name} Bot Token from the keychain`,
+          inputSchema: { type: "object", properties: {} },
+          handler: async () => {
+            if (app.secrets)
+              await app.secrets.delete(slot.secretKey);
+            if (slot.migrateLegacy && slot.legacyMigratedKey) {
+              try {
+                await app.storage.set(slot.legacyMigratedKey, true);
+              } catch {}
+              try {
+                await legacySecretsService?.delete?.("telegram:botToken");
+              } catch {}
+            }
+            cachedSecretToken = "";
+            resetActiveBot();
+            latestMessageIdByChat.clear();
+            recentCardPresses.clear();
+            clearAllTransientBuffers();
+            clearRetryTimers();
+            imageRefs.clear();
+            stopPollingLoop();
+            updateStatus({ state: "disconnected", account: undefined, error: undefined });
+            return { ok: true, configured: false };
+          }
+        };
+        const tokenStatusCmd = {
+          id: `${domain}.tokenStatus`,
+          domain,
+          action: "tokenStatus",
+          kind: "query",
+          description: `Report whether a ${slot.name} Bot Token is configured and the bot account`,
+          inputSchema: { type: "object", properties: {} },
+          handler: () => ({
+            configured: Boolean(resolveToken()),
+            state: statusState.state,
+            ...statusState.account ? { account: statusState.account } : {},
+            ...statusState.error ? { error: statusState.error } : {}
+          })
+        };
+        if (slot.isPrimary || ctx.config.enableSecondBot === true) {
+          activateSlotContributions(false);
+        }
+        return {
+          slot,
+          waitReady: () => initialTokenReady,
+          getToken: resolveToken,
+          peekKeychainToken: readKeychainToken,
+          getKnownBotId: () => knownBotId,
+          isActive: () => slotRegistered,
+          getStatus: () => statusState,
+          testConnection,
+          pollUpdates: (waitSeconds = 0) => pollUpdates(waitSeconds),
+          onConfigChange(nextConfig) {
+            latestConfig = nextConfig;
+            const nextSettings = readSlotSettings(nextConfig);
+            if (nextSettings.muted) {
+              clearAllTransientBuffers();
+            } else {
+              if (nextSettings.contextSize === 0) {
+                clearRecentContext();
+              }
+              if (nextSettings.debounceSeconds === 0 && nextSettings.minIntervalSeconds === 0 && pendingBatches.size > 0) {
+                flushAllPendingBatches();
+              }
+            }
+            (async () => {
+              if (!slot.isPrimary) {
+                const nextEnable = Boolean(nextConfig.enableSecondBot);
+                const turnedOn = !prevEnableSecondBot && nextEnable;
+                const turnedOff = prevEnableSecondBot && !nextEnable;
+                prevEnableSecondBot = nextEnable;
+                if (turnedOff) {
+                  secondBotToggleTouched = true;
+                  await persistSecondBotDisabled(true);
+                  if (disposed)
+                    return;
+                  deactivateSlotContributions();
+                  return;
+                }
+                if (turnedOn) {
+                  secondBotToggleTouched = true;
+                  await persistSecondBotDisabled(false);
+                  if (disposed)
+                    return;
+                  await refreshSecretToken();
+                  if (disposed)
+                    return;
+                  activateSlotContributions(true);
+                  await startActiveBotIfReady();
+                  return;
+                }
+                if (!nextEnable && secondBotExplicitlyDisabled) {
+                  return;
+                }
+                await refreshSecretToken();
+                if (disposed)
+                  return;
+                const token = resolveToken();
+                const hasToken = Boolean(token);
+                if (!nextEnable && !hasToken) {
+                  if (slotRegistered) {
+                    deactivateSlotContributions();
+                  }
+                  return;
+                }
+                if (!slotRegistered) {
+                  activateSlotContributions(true);
+                }
+                await Promise.all(runtimes.filter((r) => r.slot.isPrimary).map((r) => r.waitReady()));
+                if (disposed || !slotRegistered)
+                  return;
+                if (hasToken) {
+                  const conflict = findDuplicateSlotSync(slot.id, token, knownBotId);
+                  if (conflict) {
+                    stopPollingLoop();
+                    updateStatus({
+                      state: "error",
+                      error: duplicateTokenMessage(conflict.name, slot.name)
+                    });
+                    return;
+                  }
+                }
+                updateStatus({
+                  ...statusState,
+                  state: hasToken ? "connected" : "disconnected",
+                  error: undefined
+                });
+                ensurePollingLoop();
+                return;
+              }
+              await refreshSecretToken();
+              if (disposed)
+                return;
+              const hasToken = Boolean(resolveToken());
+              updateStatus({
+                ...statusState,
+                state: hasToken ? "connected" : "disconnected",
+                error: undefined
+              });
+              ensurePollingLoop();
+            })();
+          },
+          dispose() {
+            stopPollingLoop();
+            clearAllTransientBuffers();
+            clearRetryTimers();
+            imageRefs.clear();
+            inboundSubscribers.clear();
+            contributionUnsubs = [];
+            slotRegistered = false;
+          }
+        };
       };
-      const tokenStatusCmd = {
-        id: "telegram.tokenStatus",
-        domain: "telegram",
-        action: "tokenStatus",
-        kind: "query",
-        description: "Report whether a Telegram Bot Token is configured and the bot account",
-        inputSchema: { type: "object", properties: {} },
-        handler: () => ({
-          configured: Boolean(resolveToken()),
-          state: statusState.state,
-          ...statusState.account ? { account: statusState.account } : {},
-          ...statusState.error ? { error: statusState.error } : {}
-        })
-      };
-      ctx.contribute(COMMAND_CONTRIBUTION_POINT, testCmd);
-      ctx.contribute(COMMAND_CONTRIBUTION_POINT, pollCmd);
-      ctx.contribute(COMMAND_CONTRIBUTION_POINT, setTokenCmd);
-      ctx.contribute(COMMAND_CONTRIBUTION_POINT, clearTokenCmd);
-      ctx.contribute(COMMAND_CONTRIBUTION_POINT, tokenStatusCmd);
+      for (const slot of TELEGRAM_CHANNEL_SLOTS) {
+        runtimes.push(registerChannelRuntime(slot));
+      }
+      ctx.onConfig((nextConfig) => {
+        for (const rt of runtimes) {
+          rt.onConfigChange(nextConfig);
+        }
+      });
+      ctx.onDispose(() => {
+        disposed = true;
+        for (const rt of runtimes) {
+          rt.dispose();
+        }
+      });
     }
   });
 }
@@ -27183,14 +29207,22 @@ var telegramPlugin = createTelegramPlugin();
 var src_default = telegramPlugin;
 export {
   DEFAULT_TELEGRAM_API_URL,
+  MAX_CONTEXT_SIZE,
+  MAX_OUTBOUND_IMAGES,
+  MAX_OUTBOUND_IMAGES_TOTAL_BYTES,
+  MAX_OUTBOUND_IMAGE_BYTES,
+  TELEGRAM_CAPTION_LIMIT,
   TELEGRAM_CHANNEL_ID,
   TELEGRAM_LEGACY_SETTING_KEYS,
   TELEGRAM_PAGE_ID,
+  TELEGRAM_SAFE_CHUNK_SIZE,
+  TELEGRAM_SECOND_CHANNEL_ID,
   buildTerminalCardText,
   createTelegramPlugin,
   decodeTelegramCallbackData,
   src_default as default,
   encodeTelegramCallbackData,
+  isBotMentionedInEntities,
   renderCardToTelegramHtml,
   telegramPlugin,
   telegramSettingsSchema
