@@ -242,7 +242,7 @@ describe("@mira/plugin-telegram (grammY)", () => {
       .getAll<ChannelProvider>(CHANNEL_CONTRIBUTION_POINT)
       .find((p) => p.id === TELEGRAM_CHANNEL_ID)!;
     expect(provider).toBeDefined();
-    expect(provider.caps).toEqual({ buttons: true, proactive: true });
+    expect(provider.caps).toEqual({ buttons: true, proactive: true, markdown: true });
 
     const unsub = provider.onInbound!((ev) => {
       inboundEvents.push(ev);
@@ -447,7 +447,7 @@ describe("@mira/plugin-telegram (grammY)", () => {
                 my_chat_member: {
                   chat: { id: -100888, type: "group", title: "Random Group" },
                   from: { id: 999, is_bot: false, first_name: "Stranger" },
-                  date: 1700000001,
+                  date: Math.floor(Date.now() / 1000) + 60,
                   old_chat_member: {
                     status: "left",
                     user: { id: 1, is_bot: true, first_name: "Mira" },
