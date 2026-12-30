@@ -1,4 +1,6 @@
 import pluginReadme from "../README.md" with { type: "text" };
+import en from "../locales/en.json";
+import zhCN from "../locales/zh-CN.json";
 import { definePlugin, type PluginManifest } from "@mira/kernel";
 import {
   MODEL_PROVIDER_REFRESH_HOOK_POINT,
@@ -9,7 +11,6 @@ import {
   COMMAND_CONTRIBUTION_POINT,
   UI_PAGE_CONTRIBUTION_POINT,
   type CommandDefinition,
-  type UiLanguage,
 } from "@mira/ui-api";
 import {
   type CcSwitchDiscoverResult,
@@ -47,21 +48,17 @@ interface SecretsLike {
   get(idOrRef: string): Promise<string | undefined>;
 }
 
-interface AppLike {
-  uiLanguage(): UiLanguage;
-}
-
 export function createModelsCcSwitchPlugin(
   options: ModelsCcSwitchPluginOptions = {},
 ): PluginManifest {
   return definePlugin({
     id: MODELS_CCSWITCH_PLUGIN_ID,
-    name: "CC Switch 导入",
-    description: "从本机 CC Switch 导入模型服务，并在刷新时同步地址、密钥与模型。",
-    version: "0.1.0",
+    name: en.name,
+    description: en.description,
+    version: "0.2.0",
     author: "Mira",
     builtin: false,
-    api: "^1",
+    api: "^1.1",
     requires: ["app", "models", "secrets", "mira.config.store"],
     extensionPoints: [
       MODEL_PROVIDER_REFRESH_HOOK_POINT,
@@ -69,10 +66,8 @@ export function createModelsCcSwitchPlugin(
       UI_PAGE_CONTRIBUTION_POINT,
     ],
     readme: pluginReadme,
+    locales: { en, "zh-CN": zhCN },
     apply(ctx) {
-      const app = ctx
-        .service<{ forPlugin(id: string): AppLike }>("app")
-        .forPlugin(MODELS_CCSWITCH_PLUGIN_ID);
       const models = ctx.service<CcSwitchModelServiceLike>("models");
       const secrets = ctx.service<SecretsLike>("secrets");
       const configStore = ctx.service<ConfigStoreLike>("mira.config.store");
@@ -172,7 +167,7 @@ export function createModelsCcSwitchPlugin(
       for (const command of commands) ctx.contribute(COMMAND_CONTRIBUTION_POINT, command);
       ctx.contribute(
         UI_PAGE_CONTRIBUTION_POINT,
-        createPage({ discover, importProviders, language: () => app.uiLanguage() }),
+        createPage({ discover, importProviders, t: ctx.t }),
       );
     },
   });

@@ -9080,6 +9080,46 @@ While the plugin is enabled, refreshing an imported service takes its name, addr
 
 After you disable it, those files are no longer read. Imported services and keys keep working.
 `;
+// models-ccswitch/locales/en.json
+var en_default = {
+  name: "CC Switch Import",
+  description: "Import model services from CC Switch on this computer and sync their URL, key, and models on refresh.",
+  messages: {
+    "page.action.reload": "Reload",
+    "page.subtitle": "Import model services from this computer",
+    "page.error.readFailed": "CC Switch settings could not be read. Check that it opens normally, then try again.",
+    "page.empty.noServicesTitle": "Nothing to import",
+    "page.empty.notFoundTitle": "CC Switch was not found",
+    "page.empty.noServicesDesc": "Add a service in CC Switch first.",
+    "page.empty.notFoundDesc": "Install and set up CC Switch on the computer that runs Mira.",
+    "page.action.importAll": "Import all",
+    "page.badge.imported": "Imported",
+    "page.badge.noKey": "No key",
+    "page.action.import": "Import",
+    "page.result.partial": "Imported {{done}}; {{failed}} could not be imported. Check their address and key.",
+    "page.result.success": "Imported {{done}} service(s)"
+  }
+};
+// models-ccswitch/locales/zh-CN.json
+var zh_CN_default = {
+  name: "CC Switch \u5BFC\u5165",
+  description: "\u4ECE\u672C\u673A CC Switch \u5BFC\u5165\u6A21\u578B\u670D\u52A1\uFF0C\u5E76\u5728\u5237\u65B0\u65F6\u540C\u6B65\u5730\u5740\u3001\u5BC6\u94A5\u4E0E\u6A21\u578B\u3002",
+  messages: {
+    "page.action.reload": "\u91CD\u65B0\u8BFB\u53D6",
+    "page.subtitle": "\u4ECE\u672C\u673A\u5BFC\u5165\u6A21\u578B\u670D\u52A1",
+    "page.error.readFailed": "\u65E0\u6CD5\u8BFB\u53D6 CC Switch \u7684\u914D\u7F6E\uFF0C\u8BF7\u786E\u8BA4\u5B83\u80FD\u6B63\u5E38\u6253\u5F00\u540E\u91CD\u8BD5\u3002",
+    "page.empty.noServicesTitle": "\u6CA1\u6709\u53EF\u5BFC\u5165\u7684\u670D\u52A1",
+    "page.empty.notFoundTitle": "\u6CA1\u6709\u627E\u5230 CC Switch",
+    "page.empty.noServicesDesc": "\u8BF7\u5148\u5728 CC Switch \u4E2D\u6DFB\u52A0\u670D\u52A1\u3002",
+    "page.empty.notFoundDesc": "\u8BF7\u5148\u5728\u8FD0\u884C Mira \u7684\u7535\u8111\u4E0A\u5B89\u88C5\u5E76\u914D\u7F6E CC Switch\u3002",
+    "page.action.importAll": "\u5BFC\u5165\u5168\u90E8",
+    "page.badge.imported": "\u5DF2\u5BFC\u5165",
+    "page.badge.noKey": "\u6CA1\u6709\u5BC6\u94A5",
+    "page.action.import": "\u5BFC\u5165",
+    "page.result.partial": "\u5DF2\u5BFC\u5165 {{done}} \u4E2A\uFF0C{{failed}} \u4E2A\u672A\u80FD\u5BFC\u5165\uFF0C\u8BF7\u68C0\u67E5\u8BE5\u670D\u52A1\u7684\u5730\u5740\u548C\u5BC6\u94A5\u3002",
+    "page.result.success": "\u5DF2\u5BFC\u5165 {{done}} \u4E2A\u670D\u52A1"
+  }
+};
 
 // .mira/node_modules/.bun/yaml@2.9.1/node_modules/yaml/dist/index.js
 var composer = require_composer();
@@ -12237,7 +12277,7 @@ var error = () => {
     }
   };
 };
-function en_default() {
+function en_default2() {
   return {
     localeError: error()
   };
@@ -13715,7 +13755,7 @@ var safeDecodeAsync = /* @__PURE__ */ _safeDecodeAsync(ZodRealError);
 // .mira/node_modules/.bun/zod@4.6.7/node_modules/zod/v4/classic/schemas.js
 function _ensureDefaultLocale() {
   if (!globalConfig.localeError)
-    config(en_default());
+    config(en_default2());
 }
 function _ensureDefaultMemoizer() {
   if (!globalConfig.memoizer)
@@ -15149,7 +15189,7 @@ function computeCcSwitchProviderSyncPatch(input) {
 
 // models-ccswitch/src/page.ts
 function createPage(deps) {
-  const say = (zh, en) => deps.language() === "zh" ? zh : en;
+  const { t } = deps;
   return {
     id: "models-ccswitch.import",
     pluginId: "models-ccswitch",
@@ -15160,13 +15200,13 @@ function createPage(deps) {
     async render() {
       const refresh = {
         id: "refresh",
-        label: say("\u91CD\u65B0\u8BFB\u53D6", "Reload"),
+        label: t("page.action.reload"),
         icon: "refresh-cw",
         variant: "ghost"
       };
       const base = {
         title: "CC Switch",
-        subtitle: say("\u4ECE\u672C\u673A\u5BFC\u5165\u6A21\u578B\u670D\u52A1", "Import model services from this computer")
+        subtitle: t("page.subtitle")
       };
       let result;
       try {
@@ -15179,7 +15219,7 @@ function createPage(deps) {
             {
               type: "notice",
               tone: "warning",
-              message: say("\u65E0\u6CD5\u8BFB\u53D6 CC Switch \u7684\u914D\u7F6E\uFF0C\u8BF7\u786E\u8BA4\u5B83\u80FD\u6B63\u5E38\u6253\u5F00\u540E\u91CD\u8BD5\u3002", "CC Switch settings could not be read. Check that it opens normally, then try again.")
+              message: t("page.error.readFailed")
             }
           ]
         };
@@ -15192,8 +15232,8 @@ function createPage(deps) {
             {
               type: "empty",
               icon: "layers",
-              title: result.found ? say("\u6CA1\u6709\u53EF\u5BFC\u5165\u7684\u670D\u52A1", "Nothing to import") : say("\u6CA1\u6709\u627E\u5230 CC Switch", "CC Switch was not found"),
-              description: result.found ? say("\u8BF7\u5148\u5728 CC Switch \u4E2D\u6DFB\u52A0\u670D\u52A1\u3002", "Add a service in CC Switch first.") : say("\u8BF7\u5148\u5728\u8FD0\u884C Mira \u7684\u7535\u8111\u4E0A\u5B89\u88C5\u5E76\u914D\u7F6E CC Switch\u3002", "Install and set up CC Switch on the computer that runs Mira.")
+              title: result.found ? t("page.empty.noServicesTitle") : t("page.empty.notFoundTitle"),
+              description: result.found ? t("page.empty.noServicesDesc") : t("page.empty.notFoundDesc")
             }
           ]
         };
@@ -15206,7 +15246,7 @@ function createPage(deps) {
           ...pending ? [
             {
               id: "import-all",
-              label: say("\u5BFC\u5165\u5168\u90E8", "Import all"),
+              label: t("page.action.importAll"),
               variant: "primary"
             }
           ] : []
@@ -15219,10 +15259,10 @@ function createPage(deps) {
               title: p.suggestedLabel,
               subtitle: p.baseUrl,
               badges: [
-                ...p.alreadyImported ? [{ label: say("\u5DF2\u5BFC\u5165", "Imported"), tone: "success" }] : [],
-                ...p.hasApiKey ? [] : [{ label: say("\u6CA1\u6709\u5BC6\u94A5", "No key"), tone: "warning" }]
+                ...p.alreadyImported ? [{ label: t("page.badge.imported"), tone: "success" }] : [],
+                ...p.hasApiKey ? [] : [{ label: t("page.badge.noKey"), tone: "warning" }]
               ],
-              actions: p.alreadyImported ? [] : [{ id: "import", label: say("\u5BFC\u5165", "Import"), payload: { key: p.key } }]
+              actions: p.alreadyImported ? [] : [{ id: "import", label: t("page.action.import"), payload: { key: p.key } }]
             }))
           }
         ]
@@ -15243,14 +15283,14 @@ function createPage(deps) {
           ok: done > 0,
           refresh: true,
           tone: "warning",
-          message: say(`\u5DF2\u5BFC\u5165 ${done} \u4E2A\uFF0C${failed} \u4E2A\u672A\u80FD\u5BFC\u5165\uFF0C\u8BF7\u68C0\u67E5\u8BE5\u670D\u52A1\u7684\u5730\u5740\u548C\u5BC6\u94A5\u3002`, `Imported ${done}; ${failed} could not be imported. Check their address and key.`)
+          message: t("page.result.partial", { done, failed })
         };
       }
       return {
         ok: true,
         refresh: true,
         tone: "success",
-        message: say(`\u5DF2\u5BFC\u5165 ${done} \u4E2A\u670D\u52A1`, `Imported ${done} service(s)`)
+        message: t("page.result.success", { done })
       };
     }
   };
@@ -15261,12 +15301,12 @@ var MODELS_CCSWITCH_PLUGIN_ID = "models-ccswitch";
 function createModelsCcSwitchPlugin(options = {}) {
   return definePlugin({
     id: MODELS_CCSWITCH_PLUGIN_ID,
-    name: "CC Switch \u5BFC\u5165",
-    description: "\u4ECE\u672C\u673A CC Switch \u5BFC\u5165\u6A21\u578B\u670D\u52A1\uFF0C\u5E76\u5728\u5237\u65B0\u65F6\u540C\u6B65\u5730\u5740\u3001\u5BC6\u94A5\u4E0E\u6A21\u578B\u3002",
-    version: "0.1.0",
+    name: en_default.name,
+    description: en_default.description,
+    version: "0.2.0",
     author: "Mira",
     builtin: false,
-    api: "^1",
+    api: "^1.1",
     requires: ["app", "models", "secrets", "mira.config.store"],
     extensionPoints: [
       MODEL_PROVIDER_REFRESH_HOOK_POINT,
@@ -15274,8 +15314,8 @@ function createModelsCcSwitchPlugin(options = {}) {
       UI_PAGE_CONTRIBUTION_POINT
     ],
     readme: README_default,
+    locales: { en: en_default, "zh-CN": zh_CN_default },
     apply(ctx) {
-      const app = ctx.service("app").forPlugin(MODELS_CCSWITCH_PLUGIN_ID);
       const models = ctx.service("models");
       const secrets = ctx.service("secrets");
       const configStore = ctx.service("mira.config.store");
@@ -15370,7 +15410,7 @@ function createModelsCcSwitchPlugin(options = {}) {
       ];
       for (const command of commands)
         ctx.contribute(COMMAND_CONTRIBUTION_POINT, command);
-      ctx.contribute(UI_PAGE_CONTRIBUTION_POINT, createPage({ discover, importProviders, language: () => app.uiLanguage() }));
+      ctx.contribute(UI_PAGE_CONTRIBUTION_POINT, createPage({ discover, importProviders, t: ctx.t }));
     }
   });
 }

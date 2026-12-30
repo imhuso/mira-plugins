@@ -48,7 +48,7 @@ test("QR login polls wait/scaned, refreshes on expired, persists credentials and
     const scanned = await flow.submit(start.lid, "qr", {});
     expect(scanned).toMatchObject({
       lid: start.lid,
-      next: { step: "qr", hint: "已扫码，请在手机上确认登录。" },
+      next: { step: "qr", hint: "Scanned. Please confirm sign-in on your phone." },
     });
     const expired = await flow.submit(start.lid, "qr", {});
     if (!("lid" in expired)) throw new Error("missing refreshed qr");

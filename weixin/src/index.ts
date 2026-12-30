@@ -1,4 +1,6 @@
 import pluginReadme from "../README.md" with { type: "text" };
+import en from "../locales/en.json";
+import zhCN from "../locales/zh-CN.json";
 import * as os from "node:os";
 import * as path from "node:path";
 import { definePlugin, type PluginManifest } from "@mira/kernel";
@@ -59,11 +61,11 @@ export const weixinSettingsSchema = z.object({
   apiBaseUrl: z
     .string()
     .default(DEFAULT_BASE_URL)
-    .describe("微信消息通道服务地址（iLink Bot API 基础地址）"),
+    .describe("WeChat messaging channel service URL (iLink Bot API base URL)."),
   readonlyMode: z
     .boolean()
     .default(false)
-    .describe("只读演练模式（开启后拦截一切出站发消息请求，仅用于本地演练与测试验证）"),
+    .describe("Rehearsal mode for local testing: blocks all outbound messages."),
 });
 
 export type WeixinSettings = z.output<typeof weixinSettingsSchema>;
@@ -127,13 +129,13 @@ export function createWeixinPlugin(
 ): PluginManifest<typeof weixinSettingsSchema> {
   return definePlugin({
     id: WEIXIN_CHANNEL_ID,
-    name: "微信",
-    description: "通过手机微信扫码连接本人私聊，支持与全局秘书远程对话派活及编号回复处理待办事项。",
-    version: "0.1.0",
+    name: en.name,
+    description: en.description,
+    version: "0.2.0",
     author: "Mira",
     builtin: false,
     essential: false,
-    api: "^1",
+    api: "^1.1",
     requires: ["app"],
     extensionPoints: [
       CHANNEL_CONTRIBUTION_POINT,
@@ -141,6 +143,7 @@ export function createWeixinPlugin(
       COMMAND_CONTRIBUTION_POINT,
     ],
     readme: pluginReadme,
+    locales: { en, "zh-CN": zhCN },
     settings: weixinSettingsSchema,
     apply(ctx) {
       const app = ctx.service<AppHostLike>("app").forPlugin(WEIXIN_CHANNEL_ID);
@@ -196,6 +199,7 @@ export function createWeixinPlugin(
             mode: resolveRunMode(),
             ids,
             credentials: creds,
+            t: (key, params) => ctx.t(key, params),
           },
           {
             fetch: options.fetchImpl,
@@ -208,7 +212,7 @@ export function createWeixinPlugin(
           if (platform !== inst) return;
           if (inst.isReauthRequired()) {
             reauthRequired = true;
-            lastError = "微信会话已过期，请重新扫码登录";
+            lastError = undefined;
           } else if (state === "online") {
             reauthRequired = false;
             lastError = undefined;
@@ -294,6 +298,7 @@ export function createWeixinPlugin(
             mode: resolveRunMode(),
             fetch: options.fetchImpl,
             memoryOnlyCredentials: true,
+            t: (key, params) => ctx.t(key, params),
           });
         }
         return activeLogin;
@@ -319,7 +324,7 @@ export function createWeixinPlugin(
             const creds = state.done.credentials ?? loginCredsByLid.get(loginId);
             loginCredsByLid.delete(loginId);
             if (!creds) {
-              throw new Error("微信扫码完成但未获取到有效凭证");
+              throw new Error(ctx.t("login.missingCredentials"));
             }
             const meta: StoredWeixinAccountMeta = {
               botId: creds.botId,
@@ -337,14 +342,8 @@ export function createWeixinPlugin(
               account: creds.botId,
             };
           }
-          const isRefreshed = state.next.hint.includes("已刷新");
-          const isScanned = state.next.hint.includes("已扫码");
           return {
-            status: isRefreshed
-              ? "refreshed"
-              : isScanned
-                ? "scanned"
-                : "waiting",
+            status: state.next.status ?? "waiting",
             loginId,
             qrContent: state.next.qr,
             hint: state.next.hint,
@@ -361,10 +360,10 @@ export function createWeixinPlugin(
           return {
             state: "error",
             ...(currentMeta?.botId ? { account: currentMeta.botId } : {}),
-            error: "需要重新扫码",
+            error: ctx.t("status.reauthRequired"),
             reauthRequired: true,
             pushReachable: false,
-            pushHint: "微信登录已过期，请重新扫码绑定",
+            pushHint: ctx.t("status.reauthHint"),
             updatedAt: Date.now(),
           };
         }
@@ -413,8 +412,12 @@ export function createWeixinPlugin(
 
       const provider: ChannelProvider = {
         id: WEIXIN_CHANNEL_ID,
-        name: "微信",
-        description: "微信个人私聊双向远程对话通道",
+        get name() {
+          return ctx.t("channel.name");
+        },
+        get description() {
+          return ctx.t("channel.description");
+        },
         icon: "message-circle",
         caps: {
           buttons: false,
@@ -424,11 +427,11 @@ export function createWeixinPlugin(
         status: () => computeStatus(),
         canProactivePush(target: string) {
           if (!platform) {
-            return { ok: false, hint: "尚未扫码连接微信" };
+            return { ok: false, hint: ctx.t("status.notScanned") };
           }
           const peer = target.trim() || currentMeta?.userId || "";
           if (!peer) {
-            return { ok: false, hint: "尚未绑定微信私聊" };
+            return { ok: false, hint: ctx.t("status.notBound") };
           }
           return platform.canPushToPeer(peer);
         },
@@ -436,7 +439,7 @@ export function createWeixinPlugin(
           if (!platform || !currentMeta) {
             return {
               ok: false,
-              error: "尚未连接微信，请先扫码绑定",
+              error: ctx.t("status.notConnectedSend"),
             };
           }
           const peer = (message.target ?? "").trim() || currentMeta.userId;
@@ -452,7 +455,7 @@ export function createWeixinPlugin(
             const msg = err instanceof Error ? err.message : String(err);
             if (err instanceof PlatformError && err.code === "auth-invalid") {
               reauthRequired = true;
-              lastError = "需要重新扫码";
+              lastError = undefined;
             } else {
               lastError = msg;
             }
@@ -469,7 +472,7 @@ export function createWeixinPlugin(
           return [
             {
               id: currentMeta.userId,
-              name: `本人私聊 (${currentMeta.userId.slice(0, 12)})`,
+              name: ctx.t("target.private", { id: currentMeta.userId.slice(0, 12) }),
               kind: "dm" as const,
             },
           ];
@@ -495,8 +498,12 @@ export function createWeixinPlugin(
         pluginId: WEIXIN_CHANNEL_ID,
         slot: UI_PAGE_CONTRIBUTION_POINT,
         scope: "global",
-        title: "微信",
-        description: "查看微信连接状态、推送可达性与最近消息记录",
+        get title() {
+          return ctx.t("page.title");
+        },
+        get description() {
+          return ctx.t("page.description");
+        },
         icon: "message-circle",
         order: 31,
         async render() {
@@ -511,62 +518,62 @@ export function createWeixinPlugin(
             blocks.push({
               type: "notice",
               tone: "danger",
-              title: "微信登录已过期",
-              message: "请前往「设置 → 远程访问与设备」重新扫码登录，或直接运行下方命令。",
+              title: ctx.t("page.notice.expiredTitle"),
+              message: ctx.t("page.notice.expiredMessage"),
             });
             blocks.push({
               type: "command",
-              title: "重新扫码登录",
+              title: ctx.t("page.notice.reloginCommandTitle"),
               command: "mira remote-control bind weixin",
             });
           } else if (st.state === "disconnected") {
             blocks.push({
               type: "notice",
               tone: "warning",
-              title: "尚未绑定微信",
-              message: "请前往「设置 → 远程访问与设备」扫码绑定本人微信私聊。",
+              title: ctx.t("page.notice.notBoundTitle"),
+              message: ctx.t("page.notice.notBoundMessage"),
             });
           } else if (!st.pushReachable && st.pushHint) {
             blocks.push({
               type: "notice",
               tone: "warning",
-              title: "主动推送暂不可达",
+              title: ctx.t("page.notice.pushUnreachableTitle"),
               message: st.pushHint,
             });
           }
 
           blocks.push({
             type: "key-value",
-            title: "通道状态",
+            title: ctx.t("page.status.title"),
             entries: [
               {
-                label: "连接状态",
+                label: ctx.t("page.status.connectionLabel"),
                 value: st.reauthRequired
-                  ? "需要重新扫码"
+                  ? ctx.t("status.reauthRequired")
                   : st.state === "connected"
-                    ? "在线"
+                    ? ctx.t("status.connected")
                     : st.state === "connecting"
-                      ? "连接中"
-                      : "未连接",
+                      ? ctx.t("status.connecting")
+                      : ctx.t("status.disconnected"),
               },
               {
-                label: "Bot 标识",
-                value: st.account ?? "未登录",
+                label: ctx.t("page.status.botLabel"),
+                value: st.account ?? ctx.t("status.notLoggedIn"),
                 mono: true,
               },
               {
-                label: "主动推送",
+                label: ctx.t("page.status.pushLabel"),
                 value: st.pushReachable
-                  ? "可达"
-                  : (st.pushHint ?? "等待入站互动激活"),
+                  ? ctx.t("push.reachable")
+                  : (st.pushHint ?? ctx.t("push.waitingForInbound")),
               },
             ],
           });
 
           blocks.push({
             type: "list",
-            title: "最近消息记录",
-            emptyMessage: "暂无收发记录",
+            title: ctx.t("page.messages.title"),
+            emptyMessage: ctx.t("page.messages.empty"),
             items: recent
               .slice()
               .reverse()
@@ -575,11 +582,17 @@ export function createWeixinPlugin(
                 title: m.text,
                 subtitle:
                   m.direction === "inbound"
-                    ? `来自 ${m.senderName ?? "微信"}`
-                    : `发送至 ${m.target}`,
+                    ? ctx.t("page.messages.from", {
+                        sender: m.senderName ?? ctx.t("channel.name"),
+                      })
+                    : ctx.t("page.messages.to", { target: m.target }),
                 badges: [
                   {
-                    label: m.direction === "inbound" ? "收到" : "发出",
+                    label: ctx.t(
+                      m.direction === "inbound"
+                        ? "page.messages.inbound"
+                        : "page.messages.outbound",
+                    ),
                     tone: m.direction === "inbound" ? "brand" : "success",
                   },
                 ],
@@ -588,13 +601,15 @@ export function createWeixinPlugin(
           });
 
           return {
-            title: "微信",
-            subtitle: st.account ? `已连接 ${st.account}` : "微信个人对话通道",
+            title: ctx.t("page.title"),
+            subtitle: st.account
+              ? ctx.t("page.subtitle.connected", { account: st.account })
+              : ctx.t("page.subtitle.default"),
             headerActions: currentMeta
               ? [
                   {
                     id: "logout",
-                    label: "退出登录",
+                    label: ctx.t("page.action.logout"),
                     icon: "log-out",
                     variant: "default",
                   },
@@ -608,13 +623,13 @@ export function createWeixinPlugin(
             await logout();
             return {
               ok: true,
-              message: "已退出微信登录并清理本地凭证",
+              message: ctx.t("page.action.loggedOut"),
               tone: "success",
             };
           }
           return {
             ok: false,
-            message: `未知操作：${actionId}`,
+            message: ctx.t("page.action.unknown", { actionId }),
             tone: "warning",
           };
         },

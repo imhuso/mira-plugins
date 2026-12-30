@@ -516,4 +516,37 @@ describe("ccswitch-import", () => {
       "claude-sonnet-5-6",
     ]);
   });
+
+  it("localizes manifest and page copy via locales and ctx.t", async () => {
+    const manifest = createModelsCcSwitchPlugin();
+    expect(manifest.name).toBe("CC Switch Import");
+    expect(manifest.locales?.["zh-CN"]?.name).toBe("CC Switch 导入");
+
+    const dir = makeTempDir("mira-ccswitch-i18n-");
+    let language = "en";
+    const kernel = createKernel({
+      language: () => language,
+      pluginsConfig: {
+        preset: "all",
+        plugins: [{ id: "models-ccswitch", enabled: true, config: {} }],
+      },
+    });
+    kernel.services.register("app", { forPlugin: () => ({}) });
+    kernel.services.register("models", { listProviders: async () => [] });
+    kernel.services.register("secrets", { get: async () => undefined });
+    kernel.services.register("mira.config.store", { read: () => ({}) });
+    kernel.register(
+      createModelsCcSwitchPlugin({ dbPath: path.join(dir, "missing-cc-switch.db") }),
+    );
+    await kernel.reconcile();
+
+    const page = kernel.contributions.getAll<{
+      render(ctx: Record<string, unknown>): Promise<{ subtitle?: string }>;
+    }>("ui.page")[0]!;
+    expect((await page.render({})).subtitle).toBe("Import model services from this computer");
+    language = "zh-CN";
+    expect((await page.render({})).subtitle).toBe("从本机导入模型服务");
+
+    await kernel.dispose();
+  });
 });

@@ -24,7 +24,7 @@ test("text, photo, voice transcription and unknown senders map to private-chat m
     out: false,
     kind: "text",
     text: "你好",
-    sender: "对方",
+    sender: "Peer",
     mentioned: true,
     replyTo: null,
     origin: "other",
@@ -101,7 +101,7 @@ test("our BOT echo reuses the send id and is marked self-rpc", () => {
   expect(echo.message).toMatchObject({
     id: sendId,
     out: true,
-    sender: "微信 Bot",
+    sender: "WeChat Bot",
     origin: "self-rpc",
     senderId: idMap.toInt("bot", "bot@im.bot"),
   });

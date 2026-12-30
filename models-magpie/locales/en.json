@@ -1,0 +1,30 @@
+{
+  "name": "Magpie Model Gateway",
+  "description": "Automatically detects a local Magpie gateway, aggregates direct and routing-group models across upstreams, and matches the best protocol for each model family.",
+  "settings": {
+    "baseUrl": {
+      "label": "Gateway URL",
+      "description": "Magpie gateway base URL (e.g. http://127.0.0.1:3425/v1). Leave blank to auto-detect on 127.0.0.1."
+    },
+    "secretId": {
+      "label": "Secret ID",
+      "description": "Keychain secret ID for gateway key (run: magpie gateway-key add mira)."
+    },
+    "apiOverride": {
+      "label": "Protocol Override",
+      "description": "Optional protocol override for all models (leave empty for per-model auto selection)."
+    }
+  },
+  "messages": {
+    "status.yieldedToRuntime": "Already connected through built-in runtime configuration",
+    "group.routing": "Routing group",
+    "error.notJson": "{{url}} did not return JSON (content-type: {{contentType}}); this address is not a Magpie gateway",
+    "status.tooltipTitle": "Magpie Gateway",
+    "status.tooltipServed": "Served by: {{servedId}}",
+    "status.tooltipTtft": "TTFT: {{ms}}ms",
+    "alert.refused": "refused",
+    "alert.failover": "Failover: {{reasons}} → {{served}}",
+    "alert.upstreamFailed": "Upstream request failed: {{reasons}}",
+    "alert.cacheInvalidated": "Switched upstream account; prompt cache invalidated for this turn"
+  }
+}

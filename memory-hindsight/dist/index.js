@@ -9071,6 +9071,34 @@ While Hindsight is the active memory provider and you have not set your own valu
 - **Long-term mental models (\`mentalModels\`)**: Reads \`/mental-models\` as background knowledge at session start.
 - **List and forget (\`list\` / \`forget\`)**: Paginates stored memories and invalidates specified entries.
 `;
+// memory-hindsight/locales/en.json
+var en_default = {
+  name: "Hindsight Memory",
+  description: "Optional long-term memory backend connecting to a local or remote Hindsight service with per-project banks, semantic recall, reflection, and mental models.",
+  settings: {
+    apiUrl: {
+      label: "Server URL",
+      description: "Hindsight HTTP API base URL (overridden by Mira memory.hindsight.apiUrl config)."
+    }
+  },
+  messages: {
+    "provider.description": "Connect to a local or remote Hindsight service (default http://localhost:8888) with per-project banks, semantic recall, reflection, and mental models."
+  }
+};
+// memory-hindsight/locales/zh-CN.json
+var zh_CN_default = {
+  name: "Hindsight \u8BB0\u5FC6",
+  description: "\u53EF\u9009\u957F\u671F\u8BB0\u5FC6\u540E\u7AEF\uFF1A\u8FDE\u63A5\u672C\u673A\u6216\u8FDC\u7AEF Hindsight \u670D\u52A1\uFF0C\u652F\u6301\u6309\u9879\u76EE\u5206\u5E93\u3001\u8BED\u4E49\u53EC\u56DE\u3001\u53CD\u601D\u4E0E\u957F\u671F\u5FC3\u667A\u6A21\u578B\u3002",
+  settings: {
+    apiUrl: {
+      label: "\u670D\u52A1\u5730\u5740",
+      description: "Hindsight HTTP API \u57FA\u7840\u5730\u5740\uFF08\u4F18\u5148\u4F7F\u7528 Mira \u7684 memory.hindsight.apiUrl \u914D\u7F6E\uFF09\u3002"
+    }
+  },
+  messages: {
+    "provider.description": "\u8FDE\u63A5\u672C\u673A\u6216\u8FDC\u7AEF Hindsight \u670D\u52A1\uFF08\u9ED8\u8BA4 http://localhost:8888\uFF09\uFF0C\u652F\u6301\u6309\u9879\u76EE\u5206\u5E93\u3001\u8BED\u4E49\u53EC\u56DE\u3001\u53CD\u601D\u4E0E\u5FC3\u667A\u6A21\u578B\u3002"
+  }
+};
 
 // .mira/node_modules/.bun/yaml@2.9.1/node_modules/yaml/dist/index.js
 var composer = require_composer();
@@ -12228,7 +12256,7 @@ var error = () => {
     }
   };
 };
-function en_default() {
+function en_default2() {
   return {
     localeError: error()
   };
@@ -13706,7 +13734,7 @@ var safeDecodeAsync = /* @__PURE__ */ _safeDecodeAsync(ZodRealError);
 // .mira/node_modules/.bun/zod@4.6.7/node_modules/zod/v4/classic/schemas.js
 function _ensureDefaultLocale() {
   if (!globalConfig.localeError)
-    config(en_default());
+    config(en_default2());
 }
 function _ensureDefaultMemoizer() {
   if (!globalConfig.memoizer)
@@ -17441,7 +17469,7 @@ var error2 = () => {
     }
   };
 };
-function en_default2() {
+function en_default3() {
   return {
     localeError: error2()
   };
@@ -18805,7 +18833,7 @@ var safeDecodeAsync2 = /* @__PURE__ */ _safeDecodeAsync2(ZodRealError2);
 // node_modules/zod/v4/classic/schemas.js
 function _ensureDefaultLocale2() {
   if (!globalConfig2.localeError)
-    config2(en_default2());
+    config2(en_default3());
 }
 function _ensureDefaultMemoizer2() {
   if (!globalConfig2.memoizer)
@@ -19566,6 +19594,7 @@ var DEFAULT_HINDSIGHT_API_URL = "http://localhost:8888";
 var memoryHindsightSettingsSchema = object2({
   apiUrl: string4().default(DEFAULT_HINDSIGHT_API_URL).describe("Hindsight HTTP API base URL (overridden by Mira memory.hindsight.apiUrl config)")
 });
+var defaultT = (key) => en_default.messages[key] ?? key;
 function hindsightBankId(scope) {
   if (scope.kind === "global") {
     return "omp-global";
@@ -19586,6 +19615,7 @@ async function readErrorBody(res) {
 }
 function createMemoryHindsightProvider(options = {}) {
   const fetchFn = options.fetchImpl ?? fetch;
+  const t = options.t ?? defaultT;
   const resolveBaseUrl = (scope) => normalizeBaseUrl(options.getApiUrl?.(scope) ?? options.apiUrl ?? DEFAULT_HINDSIGHT_API_URL);
   const requestJson = async (urlPath, init) => {
     const { allowNotFound, scope, ...fetchInit } = init;
@@ -19612,7 +19642,9 @@ function createMemoryHindsightProvider(options = {}) {
   return {
     id: "hindsight",
     label: "Hindsight",
-    description: "\u8FDE\u63A5\u672C\u673A\u6216\u8FDC\u7AEF Hindsight \u670D\u52A1\uFF08\u9ED8\u8BA4 http://localhost:8888\uFF09\uFF0C\u652F\u6301\u6309\u9879\u76EE\u5206\u5E93\u3001\u8BED\u4E49\u53EC\u56DE\u3001\u53CD\u601D\u4E0E\u5FC3\u667A\u6A21\u578B\u3002",
+    get description() {
+      return t("provider.description");
+    },
     capabilities: {
       recall: true,
       reflect: true,
@@ -19748,15 +19780,16 @@ function createMemoryHindsightProvider(options = {}) {
 function createMemoryHindsightPlugin(options = {}) {
   return definePlugin({
     id: "memory-hindsight",
-    name: "Hindsight \u8BB0\u5FC6",
-    description: "\u53EF\u9009\u957F\u671F\u8BB0\u5FC6\u540E\u7AEF\uFF1A\u8FDE\u63A5\u672C\u673A\u6216\u8FDC\u7AEF Hindsight \u670D\u52A1\uFF0C\u652F\u6301\u6309\u9879\u76EE\u5206\u5E93\u3001\u8BED\u4E49\u53EC\u56DE\u3001\u53CD\u601D\u4E0E\u957F\u671F\u5FC3\u667A\u6A21\u578B\u3002",
-    version: "0.1.0",
+    name: en_default.name,
+    description: en_default.description,
+    version: "0.2.0",
     author: "Mira",
     builtin: false,
     recommended: true,
     extensionPoints: [MEMORY_PROVIDER_EXTENSION_POINT],
     readme: README_default,
-    api: "^1",
+    locales: { en: en_default, "zh-CN": zh_CN_default },
+    api: "^1.1",
     essential: false,
     settings: memoryHindsightSettingsSchema,
     apply(ctx) {
@@ -19766,6 +19799,7 @@ function createMemoryHindsightPlugin(options = {}) {
       });
       const provider = createMemoryHindsightProvider({
         ...options,
+        t: options.t ?? ctx.t,
         getApiUrl: (scope) => {
           if (options.getApiUrl)
             return options.getApiUrl(scope);

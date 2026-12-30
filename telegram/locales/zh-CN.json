@@ -1,0 +1,120 @@
+{
+  "name": "Telegram",
+  "description": "连接最多两个独立的 Telegram Bot（telegram、telegram-2），绑定后即可远程与 Mira 对话、审批卡片并接收任务通知。",
+  "settings": {
+    "pollIntervalSeconds": {
+      "label": "重连间隔（秒）",
+      "description": "长轮询连接断开后的重连间隔秒数（1–300）。"
+    },
+    "apiBaseUrl": {
+      "label": "API 基础地址",
+      "description": "Telegram Bot API 基础地址（支持配置自建反代地址）。"
+    },
+    "enableSecondBot": {
+      "label": "启用第二个机器人",
+      "description": "启用第二个独立的 Telegram Bot 渠道（telegram-2），用于再接入一个机器人（例如群聊与本人私聊分开）。若已保存第二个 Token 则自动视为启用；关闭时隐藏该渠道并停止轮询，保留 Token 与绑定。"
+    },
+    "directTrigger": {
+      "label": "群聊免 @ 直发",
+      "description": "Telegram 群聊免 @ 直发开关（默认关）；打开后未 @ 的普通群消息携带 directTrigger: true，addressed 保持真实值。"
+    },
+    "contextSize": {
+      "label": "群聊上下文条数",
+      "description": "Telegram 群聊触发时附带的最近未投递消息条数（0–50，默认 0，仅存内存，内容不可信、只能作上下文）。"
+    },
+    "debounceSeconds": {
+      "label": "攒批安静期（秒）",
+      "description": "Telegram 同一群、同一话题、同一发送者的攒批安静期秒数（0 关闭；命令、按钮与直接回复机器人的消息不受影响）。"
+    },
+    "minIntervalSeconds": {
+      "label": "最小触发间隔（秒）",
+      "description": "Telegram 同一群/话题的最小触发间隔秒数（0 关闭；命令、按钮与直接回复机器人的消息不受影响）。"
+    },
+    "muted": {
+      "label": "静音",
+      "description": "Telegram 静音开关（默认关）；开启后不投递消息/命令/按钮、不记上下文、清空缓冲且不主动发送，解除后不补发。"
+    },
+    "directTrigger2": {
+      "label": "群聊免 @ 直发（Telegram 2）",
+      "description": "Telegram 2 群聊免 @ 直发开关（默认关）。"
+    },
+    "contextSize2": {
+      "label": "群聊上下文条数（Telegram 2）",
+      "description": "Telegram 2 群聊上下文条数（0–50，默认 0，仅存内存）。"
+    },
+    "debounceSeconds2": {
+      "label": "攒批安静期（Telegram 2，秒）",
+      "description": "Telegram 2 攒批安静期秒数（0 关闭）。"
+    },
+    "minIntervalSeconds2": {
+      "label": "最小触发间隔（Telegram 2，秒）",
+      "description": "Telegram 2 最小触发间隔秒数（0 关闭）。"
+    },
+    "muted2": {
+      "label": "静音（Telegram 2）",
+      "description": "Telegram 2 静音开关（默认关）。"
+    }
+  },
+  "messages": {
+    "channel.description.primary": "Telegram Bot 通知与双向远程控制通道",
+    "channel.description.secondary": "第二个 Telegram Bot 通知与双向远程控制通道（与 Telegram 独立配置与运行）",
+    "topics.noRightsHint": "机器人没有管理话题的权限，消息会发到群的主话题。请在群管理员设置里给机器人开启「管理话题」，再重建话题。",
+    "card.handleInMira": "请在 Mira 中处理。",
+    "card.openInApp": "在 App 中打开",
+    "card.alreadyHandled": "已处理，无需重复操作",
+    "card.fallbackAction": "该操作",
+    "card.submitted": "已提交：{{label}}",
+    "card.selected": "✓ 已选择：{{label}} · {{time}}",
+    "context.autoForward": "频道「{{channel}}」（自动转发）",
+    "context.channelIdentity": "频道身份「{{channel}}」",
+    "context.anonymousAdmin": "群匿名管理员",
+    "error.duplicateToken": "该机器人已被「{{existingName}}」使用，请为「{{targetName}}」配置另一个不同的 Bot Token，避免两个渠道互抢消息。",
+    "error.tokenNotConfigured": "尚未配置 {{name}} Bot Token",
+    "error.configChanged": "Bot 配置已变更",
+    "error.muted": "{{name}} 已静音",
+    "error.emptyMessage": "消息内容为空",
+    "error.missingTargetBind": "缺少目标 Chat ID（请先绑定私聊或群聊）",
+    "error.missingTarget": "缺少目标 Chat ID",
+    "error.pluginDisabled": "插件已停用",
+    "error.unknown": "未知错误",
+    "status.connectedBot": "已连接 {{name}} Bot：{{account}}",
+    "poll.stopped": "轮询已停止",
+    "poll.received": "已处理 {{count}} 条 {{name}} 更新",
+    "poll.empty": "暂无新的 {{name}} 消息",
+    "setup.guide.primary": "在 Telegram 向 @BotFather 发送 /newbot 创建机器人，将获得的 Bot Token 粘贴到下方（仅存入系统钥匙串，保存后自动开启消息接收）。",
+    "setup.guide.secondary": "为「Telegram 2」创建另一个独立的机器人：在 Telegram 向 @BotFather 发送 /newbot，将新的 Bot Token 粘贴到下方（须与 Telegram 使用不同机器人，仅存入系统钥匙串，保存后自动开启消息接收）。",
+    "target.group": "已绑定群聊",
+    "target.private": "已绑定私聊",
+    "page.description": "发送 Telegram 消息并查看通道动态",
+    "page.subtitle.connected": "Bot {{account}} · 消息与远程控制通道",
+    "page.subtitle.default": "Telegram Bot 消息与远程控制通道",
+    "page.notice.noTokenTitle": "尚未配置 Telegram Bot Token",
+    "page.notice.noTokenMessage": "请在「设置 → 远程访问与设备」配置从 @BotFather 获取的 Bot Token 并生成绑定码，绑定本人私聊或群聊（或运行 mira telegram setToken --key-stdin）。",
+    "page.status.title": "通道状态",
+    "page.status.secondaryTitle": "{{name}} 通道状态",
+    "page.status.connectionLabel": "连接状态",
+    "page.status.connected": "已就绪",
+    "page.status.error": "异常：{{error}}",
+    "page.status.disconnected": "未配置",
+    "page.status.accountLabel": "Bot 账号",
+    "page.status.unverified": "点击「测试连接」验证",
+    "page.status.notConnected": "未连接",
+    "page.messages.title": "最近消息记录",
+    "page.messages.secondaryTitle": "{{name}} 最近消息记录",
+    "page.messages.empty": "暂无收发记录",
+    "page.messages.from": "来自 {{sender}} · Chat {{target}}",
+    "page.messages.to": "发送至 Chat {{target}}",
+    "page.messages.inbound": "收到",
+    "page.messages.outbound": "发出",
+    "page.action.testConnection": "测试连接",
+    "page.action.pollNow": "拉取消息",
+    "page.action.testSecondary": "测试 {{name}}",
+    "page.action.pollSecondary": "拉取 {{name}}",
+    "page.action.settings": "设置",
+    "page.action.secondaryNotFound": "未找到第二个 Telegram 渠道",
+    "page.action.enterMessage": "请输入消息内容",
+    "page.action.sent": "消息已发送至 Telegram",
+    "page.action.sendFailed": "发送失败",
+    "page.action.unknown": "未知操作：{{actionId}}"
+  }
+}

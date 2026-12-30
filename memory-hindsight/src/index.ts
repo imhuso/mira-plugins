@@ -1,4 +1,6 @@
 import pluginReadme from "../README.md" with { type: "text" };
+import en from "../locales/en.json";
+import zhCN from "../locales/zh-CN.json";
 import { definePlugin, type PluginManifest } from "@mira/kernel";
 import {
   MEMORY_PROVIDER_EXTENSION_POINT,
@@ -31,10 +33,16 @@ export interface MemoryHindsightConfigReader {
   ): string | undefined;
 }
 
+type Translate = (key: string, params?: Readonly<Record<string, string | number>>) => string;
+
+const defaultT: Translate = (key) =>
+  (en.messages as Readonly<Record<string, string>>)[key] ?? key;
+
 export interface MemoryHindsightPluginOptions {
   readonly apiUrl?: string;
   readonly getApiUrl?: (scope?: MemoryScope) => string;
   readonly fetchImpl?: typeof fetch;
+  readonly t?: Translate;
 }
 
 /**
@@ -67,6 +75,7 @@ export function createMemoryHindsightProvider(
   options: MemoryHindsightPluginOptions = {},
 ): MemoryProvider {
   const fetchFn = options.fetchImpl ?? fetch;
+  const t = options.t ?? defaultT;
   const resolveBaseUrl = (scope?: MemoryScope): string =>
     normalizeBaseUrl(
       options.getApiUrl?.(scope) ?? options.apiUrl ?? DEFAULT_HINDSIGHT_API_URL,
@@ -109,8 +118,9 @@ export function createMemoryHindsightProvider(
   return {
     id: "hindsight",
     label: "Hindsight",
-    description:
-      "连接本机或远端 Hindsight 服务（默认 http://localhost:8888），支持按项目分库、语义召回、反思与心智模型。",
+    get description() {
+      return t("provider.description");
+    },
     capabilities: {
       recall: true,
       reflect: true,
@@ -335,16 +345,16 @@ export function createMemoryHindsightPlugin(
 ): PluginManifest<typeof memoryHindsightSettingsSchema> {
   return definePlugin({
     id: "memory-hindsight",
-    name: "Hindsight 记忆",
-    description:
-      "可选长期记忆后端：连接本机或远端 Hindsight 服务，支持按项目分库、语义召回、反思与长期心智模型。",
-    version: "0.1.0",
+    name: en.name,
+    description: en.description,
+    version: "0.2.0",
     author: "Mira",
     builtin: false,
     recommended: true,
     extensionPoints: [MEMORY_PROVIDER_EXTENSION_POINT],
     readme: pluginReadme,
-    api: "^1",
+    locales: { en, "zh-CN": zhCN },
+    api: "^1.1",
     essential: false,
     settings: memoryHindsightSettingsSchema,
     apply(ctx) {
@@ -354,6 +364,7 @@ export function createMemoryHindsightPlugin(
       });
       const provider = createMemoryHindsightProvider({
         ...options,
+        t: options.t ?? ctx.t,
         getApiUrl: (scope?: MemoryScope) => {
           if (options.getApiUrl) return options.getApiUrl(scope);
           if (options.apiUrl) return options.apiUrl;

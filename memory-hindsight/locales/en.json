@@ -1,0 +1,13 @@
+{
+  "name": "Hindsight Memory",
+  "description": "Optional long-term memory backend connecting to a local or remote Hindsight service with per-project banks, semantic recall, reflection, and mental models.",
+  "settings": {
+    "apiUrl": {
+      "label": "Server URL",
+      "description": "Hindsight HTTP API base URL (overridden by Mira memory.hindsight.apiUrl config)."
+    }
+  },
+  "messages": {
+    "provider.description": "Connect to a local or remote Hindsight service (default http://localhost:8888) with per-project banks, semantic recall, reflection, and mental models."
+  }
+}

@@ -221,6 +221,51 @@ describe("@mira/plugin-models-magpie", () => {
     expect(DEFAULT_MAGPIE_PROBE_PORTS[0]).toBe(3425);
   });
 
+  it("localizes manifest and runtime messages via locales and ctx.t", async () => {
+    let language = "en";
+    const kernel = createKernel({
+      language: () => language,
+      pluginsConfig: {
+        preset: "all",
+        plugins: [{ id: "models-magpie", enabled: true, config: {} }],
+      },
+    });
+    kernel.services.register("secrets", { get: async () => undefined });
+    kernel.services.register("models", {
+      hasRuntimeProvider: (id: string) => id === "magpie",
+    });
+
+    const plugin = createModelsMagpiePlugin({ probePorts: [] });
+    expect(plugin.name).toBe("Magpie Model Gateway");
+    expect(plugin.locales?.["zh-CN"]?.name).toBe("Magpie 模型网关");
+
+    kernel.register(plugin);
+    await kernel.reconcile();
+    expect(kernel.services.get<MagpiePluginStatus>("models.magpie.status").message).toBe(
+      plugin.locales?.en?.messages?.["status.yieldedToRuntime"],
+    );
+    await kernel.dispose();
+
+    language = "zh-CN";
+    const zhKernel = createKernel({
+      language: () => language,
+      pluginsConfig: {
+        preset: "all",
+        plugins: [{ id: "models-magpie", enabled: true, config: {} }],
+      },
+    });
+    zhKernel.services.register("secrets", { get: async () => undefined });
+    zhKernel.services.register("models", {
+      hasRuntimeProvider: (id: string) => id === "magpie",
+    });
+    zhKernel.register(createModelsMagpiePlugin({ probePorts: [] }));
+    await zhKernel.reconcile();
+    expect(zhKernel.services.get<MagpiePluginStatus>("models.magpie.status").message).toBe(
+      "已经通过内置运行时配置接入",
+    );
+    await zhKernel.dispose();
+  });
+
   it("skips ports returning HTML or 3xx redirects and matches port returning JSON with data array", async () => {
     const fakeFetch: typeof fetch = (async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input);
@@ -284,13 +329,13 @@ describe("@mira/plugin-models-magpie", () => {
     expect(magpie).toBeDefined();
 
     await expect(magpie!.listModels!()).rejects.toThrow(
-      "http://127.0.0.1:3000/v1/models 返回的不是 JSON（content-type: text/html; charset=utf-8），这个地址不是 magpie 网关",
+      "http://127.0.0.1:3000/v1/models did not return JSON (content-type: text/html; charset=utf-8); this address is not a Magpie gateway",
     );
 
     const testRes = await magpie!.test!();
     expect(testRes.ok).toBe(false);
-    expect(testRes.error).toContain("返回的不是 JSON");
-    expect(testRes.error).toContain("这个地址不是 magpie 网关");
+    expect(testRes.error).toContain("did not return JSON");
+    expect(testRes.error).toContain("not a Magpie gateway");
     expect(testRes.error).not.toContain("JSON Parse error");
 
     await kernel.dispose();
@@ -376,7 +421,7 @@ describe("@mira/plugin-models-magpie", () => {
       name: "Team Coder (Low)",
       displayName: "Team Coder (Low)",
       owner: "routing",
-      group: "路由组",
+      group: "Routing group",
       provider: "magpie",
       api: "openai-completions",
       contextWindow: 1000000,
@@ -701,8 +746,8 @@ describe("@mira/plugin-models-magpie", () => {
         ],
       }),
     ).toEqual([
-      { key: "fail:devin 429", text: "路由切换：devin 429 → cursor" },
-      { key: "cache", text: "已切换上游账号，本轮缓存失效" },
+      { key: "fail:devin 429", text: "Failover: devin 429 → cursor" },
+      { key: "cache", text: "Switched upstream account; prompt cache invalidated for this turn" },
     ]);
 
     expect(extractRouteAlerts({ status: 499, tries: [{ id: "cursor", status: 499 }] })).toEqual([]);
@@ -845,7 +890,7 @@ describe("@mira/plugin-models-magpie", () => {
 
       const item = (await telemetry!.provide({ sessionId: "s-group", cwd: "/tmp", runtimeId: "pi" })) as StatusItem | null;
       expect(item?.text).toMatch(/^\d+ms$|^\d+\.\ds$/);
-      expect(item?.tooltip).toContain("实际应答：cursor/composer-2.5");
+      expect(item?.tooltip).toContain("Served by: cursor/composer-2.5");
 
       // 3. Restored session with TTFT falls back to persisted SessionSummary.servedModel in tooltip.
       kernel.events.emit("session.user_prompt", { sessionId: "s-restored" });
@@ -858,7 +903,7 @@ describe("@mira/plugin-models-magpie", () => {
         cwd: "/tmp", runtimeId: "pi",
       })) as StatusItem | null;
       expect(restoredItem?.text).toMatch(/^\d+ms$|^\d+\.\ds$/);
-      expect(restoredItem?.tooltip).toContain("实际应答：devin/swe-2-1");
+      expect(restoredItem?.tooltip).toContain("Served by: devin/swe-2-1");
 
       // 4. Direct non-group model with no TTFT returns null.
       kernel.events.emit("session.event", {
@@ -1707,7 +1752,7 @@ describe("@mira/plugin-models-magpie", () => {
         expect(unsafeModel?.ownerIcon).toBeUndefined();
 
         const groupModel = models.find((m) => m.id === "group/team-ops");
-        expect(groupModel?.group).toBe("路由组");
+        expect(groupModel?.group).toBe("Routing group");
         expect(groupModel?.displayName).toBe("运维");
         expect(groupModel?.description).toBe("运维与部署专用路由组");
         expect(groupModel?.ownerIcon).toBeUndefined();

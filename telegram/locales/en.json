@@ -1,0 +1,120 @@
+{
+  "name": "Telegram",
+  "description": "Connect up to two independent Telegram bots (telegram, telegram-2) to chat with Mira remotely, approve cards, and receive task notifications.",
+  "settings": {
+    "pollIntervalSeconds": {
+      "label": "Reconnect Interval (s)",
+      "description": "Delay in seconds before reconnecting after long polling drops (1-300)."
+    },
+    "apiBaseUrl": {
+      "label": "API Base URL",
+      "description": "Telegram Bot API base URL (supports a self-hosted reverse proxy)."
+    },
+    "enableSecondBot": {
+      "label": "Enable Second Bot",
+      "description": "Enable a second independent Telegram Bot channel (telegram-2), for example to separate group chat from private chat. Automatically treated as enabled when a second token is already saved; turning it off hides the channel and stops polling while keeping the token and binding."
+    },
+    "directTrigger": {
+      "label": "Direct Group Trigger",
+      "description": "Trigger Telegram on group messages without an @mention (off by default). Normal group messages carry directTrigger: true while addressed keeps its real value."
+    },
+    "contextSize": {
+      "label": "Group Context Size",
+      "description": "Number of recent undelivered group messages attached on trigger (0-50, default 0, memory only). Content is untrusted and used as context only."
+    },
+    "debounceSeconds": {
+      "label": "Batch Quiet Period (s)",
+      "description": "Quiet-period seconds to batch messages from the same group, topic, and sender (0 disables; commands, buttons, and direct replies to the bot bypass it)."
+    },
+    "minIntervalSeconds": {
+      "label": "Minimum Trigger Interval (s)",
+      "description": "Minimum trigger interval in seconds per group or topic (0 disables; commands, buttons, and direct replies to the bot bypass it)."
+    },
+    "muted": {
+      "label": "Mute Telegram",
+      "description": "Mute Telegram (off by default). Stops delivering messages, commands, and buttons, stops recording context, clears buffers, and blocks proactive sends; dropped messages are not replayed when unmuted."
+    },
+    "directTrigger2": {
+      "label": "Direct Group Trigger (Telegram 2)",
+      "description": "Trigger Telegram 2 on group messages without an @mention (off by default)."
+    },
+    "contextSize2": {
+      "label": "Group Context Size (Telegram 2)",
+      "description": "Number of recent undelivered group messages attached on trigger for Telegram 2 (0-50, default 0, memory only)."
+    },
+    "debounceSeconds2": {
+      "label": "Batch Quiet Period (Telegram 2, s)",
+      "description": "Quiet-period seconds to batch messages for Telegram 2 (0 disables)."
+    },
+    "minIntervalSeconds2": {
+      "label": "Minimum Trigger Interval (Telegram 2, s)",
+      "description": "Minimum trigger interval in seconds per group or topic for Telegram 2 (0 disables)."
+    },
+    "muted2": {
+      "label": "Mute Telegram 2",
+      "description": "Mute Telegram 2 (off by default)."
+    }
+  },
+  "messages": {
+    "channel.description.primary": "Telegram Bot notifications and two-way remote control channel",
+    "channel.description.secondary": "Second Telegram Bot notifications and two-way remote control channel (configured and run independently from Telegram)",
+    "topics.noRightsHint": "The bot lacks Manage Topics permission, so messages go to the group's main topic. Enable Manage Topics for the bot in group admin settings, then rebuild topics.",
+    "card.handleInMira": "Handle this in Mira.",
+    "card.openInApp": "Open in App",
+    "card.alreadyHandled": "Already handled; no need to repeat.",
+    "card.fallbackAction": "this action",
+    "card.submitted": "Submitted: {{label}}",
+    "card.selected": "✓ Selected: {{label}} · {{time}}",
+    "context.autoForward": "Channel \"{{channel}}\" (auto-forward)",
+    "context.channelIdentity": "Channel \"{{channel}}\"",
+    "context.anonymousAdmin": "Anonymous group admin",
+    "error.duplicateToken": "This bot is already used by \"{{existingName}}\". Configure a different Bot Token for \"{{targetName}}\" to keep the two channels from competing for updates.",
+    "error.tokenNotConfigured": "{{name}} Bot Token is not configured yet",
+    "error.configChanged": "Bot configuration changed",
+    "error.muted": "{{name}} is muted",
+    "error.emptyMessage": "Message content is empty",
+    "error.missingTargetBind": "Missing target Chat ID (bind a private chat or group first)",
+    "error.missingTarget": "Missing target Chat ID",
+    "error.pluginDisabled": "Plugin is disabled",
+    "error.unknown": "Unknown error",
+    "status.connectedBot": "Connected {{name}} Bot: {{account}}",
+    "poll.stopped": "Polling stopped",
+    "poll.received": "Processed {{count}} {{name}} update(s)",
+    "poll.empty": "No new {{name}} messages",
+    "setup.guide.primary": "Send /newbot to @BotFather in Telegram, then paste the Bot Token below. It is stored only in your system keychain and polling starts automatically.",
+    "setup.guide.secondary": "Create a separate bot for Telegram 2 by sending /newbot to @BotFather, then paste its Bot Token below. Must be a different bot than Telegram; stored only in your system keychain and polling starts automatically.",
+    "target.group": "Bound group",
+    "target.private": "Bound private chat",
+    "page.description": "Send Telegram messages and view channel activity",
+    "page.subtitle.connected": "Bot {{account}} · Messaging and remote control channel",
+    "page.subtitle.default": "Telegram Bot messaging and remote control channel",
+    "page.notice.noTokenTitle": "Telegram Bot Token is not configured",
+    "page.notice.noTokenMessage": "Go to Settings → Remote Access & Devices to configure the Bot Token from @BotFather and generate a bind code to link your private chat or group (or run mira telegram setToken --key-stdin).",
+    "page.status.title": "Channel status",
+    "page.status.secondaryTitle": "{{name}} status",
+    "page.status.connectionLabel": "Connection",
+    "page.status.connected": "Ready",
+    "page.status.error": "Error: {{error}}",
+    "page.status.disconnected": "Not configured",
+    "page.status.accountLabel": "Bot account",
+    "page.status.unverified": "Click \"Test connection\" to verify",
+    "page.status.notConnected": "Not connected",
+    "page.messages.title": "Recent messages",
+    "page.messages.secondaryTitle": "{{name}} recent messages",
+    "page.messages.empty": "No messages yet",
+    "page.messages.from": "From {{sender}} · Chat {{target}}",
+    "page.messages.to": "To Chat {{target}}",
+    "page.messages.inbound": "Received",
+    "page.messages.outbound": "Sent",
+    "page.action.testConnection": "Test connection",
+    "page.action.pollNow": "Fetch messages",
+    "page.action.testSecondary": "Test {{name}}",
+    "page.action.pollSecondary": "Fetch {{name}}",
+    "page.action.settings": "Settings",
+    "page.action.secondaryNotFound": "Second Telegram channel not found",
+    "page.action.enterMessage": "Enter a message",
+    "page.action.sent": "Message sent to Telegram",
+    "page.action.sendFailed": "Failed to send",
+    "page.action.unknown": "Unknown action: {{actionId}}"
+  }
+}

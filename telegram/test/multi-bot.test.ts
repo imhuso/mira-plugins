@@ -670,7 +670,7 @@ describe("telegram dual-bot channels", () => {
 
     // When telegram-2 is configured, telegram.channel surfaces its status and actions.
     const pageView = await h.getPage(TELEGRAM_PAGE_ID).render({});
-    expect(pageView.blocks.some((b) => b.type === "key-value" && b.title === "Telegram 2 通道状态")).toBe(true);
+    expect(pageView.blocks.some((b) => b.type === "key-value" && b.title === "Telegram 2 status")).toBe(true);
     expect(pageView.headerActions?.some((a) => a.id === "test-connection-2")).toBe(true);
     expect(pageView.headerActions?.some((a) => a.id === "poll-now-2")).toBe(true);
 
@@ -803,7 +803,7 @@ describe("telegram dual-bot channels", () => {
     expect(okResults).toHaveLength(1);
     expect(badResults).toHaveLength(1);
     expect(badResults[0]!.message).not.toContain(TOKEN_1);
-    expect(badResults[0]!.message).toContain("互抢消息");
+    expect(badResults[0]!.message).toContain("competing for updates");
 
     // Ensure channel 1 holds TOKEN_1 and channel 2 is empty for deterministic follow-up checks.
     await h.getCmd("telegram.clearToken").handler({}, {} as never);
@@ -923,7 +923,7 @@ describe("telegram dual-bot channels", () => {
     );
 
     expect(h.getProvider(TELEGRAM_CHANNEL_ID).status().state).toBe("connected");
-    expect(h.getProvider(TELEGRAM_SECOND_CHANNEL_ID).status().error).toContain("互抢消息");
+    expect(h.getProvider(TELEGRAM_SECOND_CHANNEL_ID).status().error).toContain("competing for updates");
     // Only one polling loop (primary) runs for TOKEN_1; telegram-2 never polls.
     const getUpdatesCalls = h.requests.filter((r) => r.token === TOKEN_1 && r.method === "getUpdates");
     expect(getUpdatesCalls).toHaveLength(1);

@@ -9039,6 +9039,162 @@ var require_semver2 = __commonJS(function(exports, module) {
 
 // weixin/README.md
 var README_default = "# WeChat\n\nConnects your personal WeChat account via WeChat's official ClawBot (iLink Bot) as a two-way remote chat and companion action channel (`weixin`):\n\n- **Scan to bind yourself**: No developer AppID or server setup required. Scan and confirm with WeChat on your phone to store login credentials in the system keychain and automatically bind your own private chat (the bot is visible only to the account that scanned).\n- **Chat with Secretary on the go**: Dispatch cross-project tasks and ask for progress updates directly in your WeChat private chat, and receive Secretary summaries when tasks finish. Also supports `/session <session-id>` and `/secretary` to switch the target conversation.\n- **Numbered commands for pending items**: Because the WeChat Bot protocol does not support inline buttons or editing sent messages, pending items are formatted as text cards with short sequence numbers. Reply with `\u62791` (approve item 1) or `\u62D21` (reject item 1)\u2014the text-card parser currently accepts only Chinese approve/reject prefixes\u2014or use numeric option replies such as `1.1` / `1.2` to confirm actions or answer questions.\n\n## Requirements\n\nA personal WeChat account on a phone, to scan the QR code. Chatting with Secretary also needs the [`secretary`](https://github.com/imhuso/mira-plugins/tree/main/secretary) plugin; without it, pick a session with `/session <session-id>`.\n\n## Install\n\n```sh\nmira plugin add imhuso/mira-plugins/weixin --enable\n```\n\n## Settings\n\n| Field | Default | Description |\n|---|---|---|\n| `apiBaseUrl` | `https://ilinkai.weixin.qq.com` | iLink Bot API base URL |\n| `readonlyMode` | `false` | Rehearsal mode for local testing: blocks all outbound messages |\n\nChange one with `mira plugin settings set weixin <field> <value>`.\n\n## Protocol Notes and Recommendations\n\n- **Proactive push window**: The WeChat protocol requires outbound messages to carry a session token from the most recent inbound interaction. If you have not messaged the bot in WeChat for a long time, proactive pushes may temporarily fail to deliver; send any message to the bot in WeChat to restore delivery immediately.\n- **Re-scan on session expiry**: When the WeChat server reports that the login session has expired, the channel status shows **Re-scan required**. Run QR binding again to reconnect.\n- **Recommended setup**: WeChat works well for casual everyday chat, task dispatch, and quick replies; for time-sensitive passive alerts, consider also enabling iOS push notifications or Telegram.\n\n## CLI Commands\n\n```bash\nmira remote-control bind weixin\nmira remote-control status\nmira remote-control test weixin\nmira remote-control unbind weixin\n```\n";
+// weixin/locales/en.json
+var en_default = {
+  name: "WeChat",
+  description: "Connect your personal WeChat chat by scanning a QR code, chat with Secretary remotely, and reply with item numbers to handle pending actions.",
+  settings: {
+    apiBaseUrl: {
+      label: "API Base URL",
+      description: "WeChat messaging channel service URL (iLink Bot API base URL)."
+    },
+    readonlyMode: {
+      label: "Read-only Mode",
+      description: "Rehearsal mode for local testing: blocks all outbound messages."
+    }
+  },
+  messages: {
+    "channel.name": "WeChat",
+    "channel.description": "Two-way remote chat channel for a personal WeChat private chat",
+    "status.sessionExpired": "WeChat session expired. Please scan the QR code again to sign in.",
+    "status.reauthRequired": "Re-scan required",
+    "status.reauthHint": "WeChat sign-in expired. Please scan the QR code again to reconnect.",
+    "status.notScanned": "WeChat is not connected yet. Scan the QR code first.",
+    "status.notBound": "No WeChat private chat is bound yet.",
+    "status.notConnectedSend": "WeChat is not connected yet. Scan the QR code to bind first.",
+    "status.connected": "Online",
+    "status.connecting": "Connecting",
+    "status.disconnected": "Disconnected",
+    "status.notLoggedIn": "Not signed in",
+    "status.noReadReceipts": "WeChat does not provide read receipts.",
+    "push.sendMessageToResume": "Send a message to the bot in WeChat to resume pushes.",
+    "push.reachable": "Reachable",
+    "push.waitingForInbound": "Waiting for an inbound message to activate",
+    "target.private": "Private chat ({{id}})",
+    "login.qrTitle": "QR Code Sign-In",
+    "login.qrGuide": "Scan the QR code with WeChat on your phone and confirm the ClawBot plugin is enabled. ClawBot is visible only to your account; friends cannot find or message this bot.",
+    "login.noQr": "WeChat did not return a login QR code",
+    "login.waiting": "Waiting for scan...",
+    "login.scanned": "Scanned. Please confirm sign-in on your phone.",
+    "login.refreshed": "QR code expired and has been refreshed. Please scan again.",
+    "login.unknownStatus": "Unknown QR login status: {{status}}",
+    "login.incompleteCredentials": "WeChat did not return complete login credentials",
+    "login.missingCredentials": "WeChat QR login completed without valid credentials",
+    "chat.botName": "WeChat Bot",
+    "chat.peerName": "Peer",
+    "chat.userTitle": "WeChat user {{suffix}}",
+    "message.voiceNoText": "This voice message could not be transcribed. Please send it again or type your message.",
+    "error.notLoggedIn": "Not signed in to WeChat Bot",
+    "error.noContextToken": "WeChat has no context_token for this chat and cannot send proactively.",
+    "error.contextTokenExpired": "The WeChat context_token has expired and cannot send proactively.",
+    "error.emptyMessage": "WeChat message is empty",
+    "error.stickersUnsupported": "WeChat Bot does not support sending stickers",
+    "error.reactionsUnsupported": "WeChat Bot does not support reactions",
+    "error.readReceiptsUnsupported": "WeChat does not provide a read-receipt API",
+    "error.editUnsupported": "WeChat Bot does not support editing messages",
+    "page.title": "WeChat",
+    "page.description": "Check WeChat connection status, push reachability, and recent messages",
+    "page.subtitle.connected": "Connected to {{account}}",
+    "page.subtitle.default": "Personal WeChat chat channel",
+    "page.notice.expiredTitle": "WeChat sign-in expired",
+    "page.notice.expiredMessage": "Go to Settings \u2192 Remote Access & Devices to scan the QR code again, or run the command below.",
+    "page.notice.reloginCommandTitle": "Scan QR code again",
+    "page.notice.notBoundTitle": "WeChat is not bound",
+    "page.notice.notBoundMessage": "Go to Settings \u2192 Remote Access & Devices to scan the QR code and bind your personal WeChat chat.",
+    "page.notice.pushUnreachableTitle": "Proactive push is unavailable",
+    "page.status.title": "Channel status",
+    "page.status.connectionLabel": "Connection",
+    "page.status.botLabel": "Bot ID",
+    "page.status.pushLabel": "Proactive push",
+    "page.messages.title": "Recent messages",
+    "page.messages.empty": "No messages yet",
+    "page.messages.from": "From {{sender}}",
+    "page.messages.to": "To {{target}}",
+    "page.messages.inbound": "Received",
+    "page.messages.outbound": "Sent",
+    "page.action.logout": "Sign out",
+    "page.action.loggedOut": "Signed out of WeChat and cleared local credentials",
+    "page.action.unknown": "Unknown action: {{actionId}}"
+  }
+};
+// weixin/locales/zh-CN.json
+var zh_CN_default = {
+  name: "\u5FAE\u4FE1",
+  description: "\u901A\u8FC7\u624B\u673A\u5FAE\u4FE1\u626B\u7801\u8FDE\u63A5\u672C\u4EBA\u79C1\u804A\uFF0C\u652F\u6301\u4E0E\u5168\u5C40\u79D8\u4E66\u8FDC\u7A0B\u5BF9\u8BDD\u6D3E\u6D3B\u53CA\u7F16\u53F7\u56DE\u590D\u5904\u7406\u5F85\u529E\u4E8B\u9879\u3002",
+  settings: {
+    apiBaseUrl: {
+      label: "\u670D\u52A1\u5730\u5740",
+      description: "\u5FAE\u4FE1\u6D88\u606F\u901A\u9053\u670D\u52A1\u5730\u5740\uFF08iLink Bot API \u57FA\u7840\u5730\u5740\uFF09\u3002"
+    },
+    readonlyMode: {
+      label: "\u53EA\u8BFB\u6F14\u7EC3\u6A21\u5F0F",
+      description: "\u53EA\u8BFB\u6F14\u7EC3\u6A21\u5F0F\uFF08\u5F00\u542F\u540E\u62E6\u622A\u4E00\u5207\u51FA\u7AD9\u53D1\u6D88\u606F\u8BF7\u6C42\uFF0C\u4EC5\u7528\u4E8E\u672C\u5730\u6F14\u7EC3\u4E0E\u6D4B\u8BD5\u9A8C\u8BC1\uFF09\u3002"
+    }
+  },
+  messages: {
+    "channel.name": "\u5FAE\u4FE1",
+    "channel.description": "\u5FAE\u4FE1\u4E2A\u4EBA\u79C1\u804A\u53CC\u5411\u8FDC\u7A0B\u5BF9\u8BDD\u901A\u9053",
+    "status.sessionExpired": "\u5FAE\u4FE1\u4F1A\u8BDD\u5DF2\u8FC7\u671F\uFF0C\u8BF7\u91CD\u65B0\u626B\u7801\u767B\u5F55",
+    "status.reauthRequired": "\u9700\u8981\u91CD\u65B0\u626B\u7801",
+    "status.reauthHint": "\u5FAE\u4FE1\u767B\u5F55\u5DF2\u8FC7\u671F\uFF0C\u8BF7\u91CD\u65B0\u626B\u7801\u7ED1\u5B9A",
+    "status.notScanned": "\u5C1A\u672A\u626B\u7801\u8FDE\u63A5\u5FAE\u4FE1",
+    "status.notBound": "\u5C1A\u672A\u7ED1\u5B9A\u5FAE\u4FE1\u79C1\u804A",
+    "status.notConnectedSend": "\u5C1A\u672A\u8FDE\u63A5\u5FAE\u4FE1\uFF0C\u8BF7\u5148\u626B\u7801\u7ED1\u5B9A",
+    "status.connected": "\u5728\u7EBF",
+    "status.connecting": "\u8FDE\u63A5\u4E2D",
+    "status.disconnected": "\u672A\u8FDE\u63A5",
+    "status.notLoggedIn": "\u672A\u767B\u5F55",
+    "status.noReadReceipts": "\u5FAE\u4FE1\u4E0D\u63D0\u4F9B\u5DF2\u8BFB",
+    "push.sendMessageToResume": "\u5728\u5FAE\u4FE1\u91CC\u7ED9\u673A\u5668\u4EBA\u53D1\u4E00\u53E5\u8BDD\u4EE5\u6062\u590D\u63A8\u9001",
+    "push.reachable": "\u53EF\u8FBE",
+    "push.waitingForInbound": "\u7B49\u5F85\u5165\u7AD9\u4E92\u52A8\u6FC0\u6D3B",
+    "target.private": "\u672C\u4EBA\u79C1\u804A ({{id}})",
+    "login.qrTitle": "\u626B\u7801\u767B\u5F55",
+    "login.qrGuide": "\u7528\u624B\u673A\u5FAE\u4FE1\u626B\u63CF\u4E8C\u7EF4\u7801\uFF0C\u5E76\u786E\u8BA4\u5DF2\u542F\u7528 ClawBot \u63D2\u4EF6\u3002ClawBot \u53EA\u5BF9\u626B\u7801\u7684\u672C\u4EBA\u5F00\u653E\uFF0C\u597D\u53CB\u65E0\u6CD5\u627E\u5230\u5E76\u79C1\u804A\u8FD9\u4E2A Bot\u3002",
+    "login.noQr": "\u5FAE\u4FE1\u6CA1\u6709\u8FD4\u56DE\u767B\u5F55\u4E8C\u7EF4\u7801",
+    "login.waiting": "\u7B49\u5F85\u626B\u7801\u2026",
+    "login.scanned": "\u5DF2\u626B\u7801\uFF0C\u8BF7\u5728\u624B\u673A\u4E0A\u786E\u8BA4\u767B\u5F55\u3002",
+    "login.refreshed": "\u4E8C\u7EF4\u7801\u5DF2\u8FC7\u671F\uFF0C\u5DF2\u5237\u65B0\uFF0C\u8BF7\u91CD\u65B0\u626B\u7801\u3002",
+    "login.unknownStatus": "\u672A\u77E5\u626B\u7801\u72B6\u6001\uFF1A{{status}}",
+    "login.incompleteCredentials": "\u5FAE\u4FE1\u6CA1\u6709\u8FD4\u56DE\u5B8C\u6574\u767B\u5F55\u51ED\u8BC1",
+    "login.missingCredentials": "\u5FAE\u4FE1\u626B\u7801\u5B8C\u6210\u4F46\u672A\u83B7\u53D6\u5230\u6709\u6548\u51ED\u8BC1",
+    "chat.botName": "\u5FAE\u4FE1 Bot",
+    "chat.peerName": "\u5BF9\u65B9",
+    "chat.userTitle": "\u5FAE\u4FE1\u7528\u6237 {{suffix}}",
+    "message.voiceNoText": "\u8FD9\u6761\u8BED\u97F3\u6CA1\u80FD\u8F6C\u6210\u6587\u5B57\uFF0C\u9EBB\u70E6\u518D\u53D1\u4E00\u6B21\u6216\u8005\u6253\u5B57",
+    "error.notLoggedIn": "\u5C1A\u672A\u767B\u5F55\u5FAE\u4FE1 Bot",
+    "error.noContextToken": "\u5FAE\u4FE1\u6CA1\u6709\u8FD9\u4E2A\u4F1A\u8BDD\u7684 context_token\uFF0C\u65E0\u6CD5\u4E3B\u52A8\u53D1\u6D88\u606F",
+    "error.contextTokenExpired": "\u5FAE\u4FE1\u4F1A\u8BDD context_token \u5DF2\u8D85\u8FC7\u6D3B\u8DC3\u7A97\u53E3\uFF0C\u65E0\u6CD5\u4E3B\u52A8\u53D1\u6D88\u606F",
+    "error.emptyMessage": "\u5FAE\u4FE1\u6D88\u606F\u4E3A\u7A7A",
+    "error.stickersUnsupported": "\u5FAE\u4FE1 Bot \u4E0D\u652F\u6301\u53D1\u9001\u8868\u60C5",
+    "error.reactionsUnsupported": "\u5FAE\u4FE1 Bot \u4E0D\u652F\u6301\u8868\u60C5\u56DE\u5E94",
+    "error.readReceiptsUnsupported": "\u5FAE\u4FE1\u4E0D\u63D0\u4F9B\u5DF2\u8BFB\u63A5\u53E3",
+    "error.editUnsupported": "\u5FAE\u4FE1 Bot \u4E0D\u652F\u6301\u7F16\u8F91\u6D88\u606F",
+    "page.title": "\u5FAE\u4FE1",
+    "page.description": "\u67E5\u770B\u5FAE\u4FE1\u8FDE\u63A5\u72B6\u6001\u3001\u63A8\u9001\u53EF\u8FBE\u6027\u4E0E\u6700\u8FD1\u6D88\u606F\u8BB0\u5F55",
+    "page.subtitle.connected": "\u5DF2\u8FDE\u63A5 {{account}}",
+    "page.subtitle.default": "\u5FAE\u4FE1\u4E2A\u4EBA\u5BF9\u8BDD\u901A\u9053",
+    "page.notice.expiredTitle": "\u5FAE\u4FE1\u767B\u5F55\u5DF2\u8FC7\u671F",
+    "page.notice.expiredMessage": "\u8BF7\u524D\u5F80\u300C\u8BBE\u7F6E \u2192 \u8FDC\u7A0B\u8BBF\u95EE\u4E0E\u8BBE\u5907\u300D\u91CD\u65B0\u626B\u7801\u767B\u5F55\uFF0C\u6216\u76F4\u63A5\u8FD0\u884C\u4E0B\u65B9\u547D\u4EE4\u3002",
+    "page.notice.reloginCommandTitle": "\u91CD\u65B0\u626B\u7801\u767B\u5F55",
+    "page.notice.notBoundTitle": "\u5C1A\u672A\u7ED1\u5B9A\u5FAE\u4FE1",
+    "page.notice.notBoundMessage": "\u8BF7\u524D\u5F80\u300C\u8BBE\u7F6E \u2192 \u8FDC\u7A0B\u8BBF\u95EE\u4E0E\u8BBE\u5907\u300D\u626B\u7801\u7ED1\u5B9A\u672C\u4EBA\u5FAE\u4FE1\u79C1\u804A\u3002",
+    "page.notice.pushUnreachableTitle": "\u4E3B\u52A8\u63A8\u9001\u6682\u4E0D\u53EF\u8FBE",
+    "page.status.title": "\u901A\u9053\u72B6\u6001",
+    "page.status.connectionLabel": "\u8FDE\u63A5\u72B6\u6001",
+    "page.status.botLabel": "Bot \u6807\u8BC6",
+    "page.status.pushLabel": "\u4E3B\u52A8\u63A8\u9001",
+    "page.messages.title": "\u6700\u8FD1\u6D88\u606F\u8BB0\u5F55",
+    "page.messages.empty": "\u6682\u65E0\u6536\u53D1\u8BB0\u5F55",
+    "page.messages.from": "\u6765\u81EA {{sender}}",
+    "page.messages.to": "\u53D1\u9001\u81F3 {{target}}",
+    "page.messages.inbound": "\u6536\u5230",
+    "page.messages.outbound": "\u53D1\u51FA",
+    "page.action.logout": "\u9000\u51FA\u767B\u5F55",
+    "page.action.loggedOut": "\u5DF2\u9000\u51FA\u5FAE\u4FE1\u767B\u5F55\u5E76\u6E05\u7406\u672C\u5730\u51ED\u8BC1",
+    "page.action.unknown": "\u672A\u77E5\u64CD\u4F5C\uFF1A{{actionId}}"
+  }
+};
 
 // weixin/src/index.ts
 import * as os from "os";
@@ -12200,7 +12356,7 @@ var error = () => {
     }
   };
 };
-function en_default() {
+function en_default2() {
   return {
     localeError: error()
   };
@@ -13678,7 +13834,7 @@ var safeDecodeAsync = /* @__PURE__ */ _safeDecodeAsync(ZodRealError);
 // .mira/node_modules/.bun/zod@4.6.7/node_modules/zod/v4/classic/schemas.js
 function _ensureDefaultLocale() {
   if (!globalConfig.localeError)
-    config(en_default());
+    config(en_default2());
 }
 function _ensureDefaultMemoizer() {
   if (!globalConfig.memoizer)
@@ -17465,7 +17621,7 @@ var error2 = () => {
     }
   };
 };
-function en_default2() {
+function en_default3() {
   return {
     localeError: error2()
   };
@@ -18838,7 +18994,7 @@ var safeDecodeAsync2 = /* @__PURE__ */ _safeDecodeAsync2(ZodRealError2);
 // node_modules/zod/v4/classic/schemas.js
 function _ensureDefaultLocale2() {
   if (!globalConfig2.localeError)
-    config2(en_default2());
+    config2(en_default3());
 }
 function _ensureDefaultMemoizer2() {
   if (!globalConfig2.memoizer)
@@ -19875,6 +20031,15 @@ import {
 } from "fs";
 import { tmpdir } from "os";
 import { join as join2 } from "path";
+var defaultLoginT = (key, params) => {
+  const template = en_default.messages[key] ?? key;
+  if (!params)
+    return template;
+  return template.replace(/\{\{(\w+)\}\}/g, (match, name) => {
+    const value = params[name];
+    return value === undefined ? match : String(value);
+  });
+};
 function resolveDefaultMode() {
   return process.env.MIRA_WEIXIN_MODE === "readonly" ? "readonly" : "live";
 }
@@ -19882,19 +20047,27 @@ function resolveDefaultMode() {
 class WeixinLogin {
   options;
   first = "qr";
-  guide = {
-    steps: {
-      qr: {
-        title: "\u626B\u7801\u767B\u5F55",
-        input: "text",
-        hint: "\u7528\u624B\u673A\u5FAE\u4FE1\u626B\u63CF\u4E8C\u7EF4\u7801\uFF0C\u5E76\u786E\u8BA4\u5DF2\u542F\u7528 ClawBot \u63D2\u4EF6\u3002ClawBot \u53EA\u5BF9\u626B\u7801\u7684\u672C\u4EBA\u5F00\u653E\uFF0C\u597D\u53CB\u65E0\u6CD5\u627E\u5230\u5E76\u79C1\u804A\u8FD9\u4E2A Bot\u3002"
-      }
-    }
-  };
+  t;
+  guide;
   pending = new Map;
   bound;
   constructor(options = {}) {
     this.options = options;
+    const t = options.t ?? defaultLoginT;
+    this.t = t;
+    this.guide = {
+      steps: {
+        qr: {
+          get title() {
+            return t("login.qrTitle");
+          },
+          input: "text",
+          get hint() {
+            return t("login.qrGuide");
+          }
+        }
+      }
+    };
   }
   bindDataDir(dataDir) {
     this.bound = dataDir;
@@ -19905,8 +20078,8 @@ class WeixinLogin {
     mkdirSync(root, { recursive: true, mode: 448 });
     return root;
   }
-  next(p, hint) {
-    return { lid: p.lid, next: { step: "qr", qr: p.qr, hint } };
+  next(p, hint, status = "waiting") {
+    return { lid: p.lid, next: { step: "qr", qr: p.qr, hint, status } };
   }
   async start(_input = {}) {
     const root = this.root();
@@ -19945,7 +20118,7 @@ class WeixinLogin {
       signal: p.controller.signal
     });
     if (!result.qrcode || !result.qrcode_img_content) {
-      throw new PlatformError("other", "\u5FAE\u4FE1\u6CA1\u6709\u8FD4\u56DE\u767B\u5F55\u4E8C\u7EF4\u7801");
+      throw new PlatformError("other", this.t("login.noQr"));
     }
     p.qrcode = result.qrcode;
     p.qr = result.qrcode_img_content;
@@ -19974,24 +20147,24 @@ class WeixinLogin {
         }
         switch (result.status) {
           case "wait":
-            return this.next(p, "\u7B49\u5F85\u626B\u7801\u2026");
+            return this.next(p, this.t("login.waiting"), "waiting");
           case "scaned":
           case "scanned":
-            return this.next(p, "\u5DF2\u626B\u7801\uFF0C\u8BF7\u5728\u624B\u673A\u4E0A\u786E\u8BA4\u767B\u5F55\u3002");
+            return this.next(p, this.t("login.scanned"), "scanned");
           case "expired":
             await this.refresh(p);
-            return this.next(p, "\u4E8C\u7EF4\u7801\u5DF2\u8FC7\u671F\uFF0C\u5DF2\u5237\u65B0\uFF0C\u8BF7\u91CD\u65B0\u626B\u7801\u3002");
+            return this.next(p, this.t("login.refreshed"), "refreshed");
           case "confirmed":
             return await this.complete(lid, p, result);
           default:
-            throw new PlatformError("other", `\u672A\u77E5\u626B\u7801\u72B6\u6001\uFF1A${String(result.status)}`);
+            throw new PlatformError("other", this.t("login.unknownStatus", { status: String(result.status) }));
         }
       } catch (error) {
         if (p.cancelled) {
           throw new PlatformError("code-expired", "Login cancelled");
         }
         if (error instanceof RequestTimeout) {
-          return this.next(p, "\u7B49\u5F85\u626B\u7801\u2026");
+          return this.next(p, this.t("login.waiting"), "waiting");
         }
         throw error;
       }
@@ -20007,7 +20180,7 @@ class WeixinLogin {
     const botId = result.ilink_bot_id;
     const userId = result.ilink_user_id;
     if (!token || !botId || !userId) {
-      throw new PlatformError("other", "\u5FAE\u4FE1\u6CA1\u6709\u8FD4\u56DE\u5B8C\u6574\u767B\u5F55\u51ED\u8BC1");
+      throw new PlatformError("other", this.t("login.incompleteCredentials"));
     }
     const credentials = {
       botId,
@@ -20153,7 +20326,7 @@ function mapMessage(input) {
       id,
       ts,
       out,
-      sender: out ? "\u5FAE\u4FE1 Bot" : "\u5BF9\u65B9",
+      sender: out ? input.botName ?? en_default.messages["chat.botName"] : input.peerName ?? en_default.messages["chat.peerName"],
       senderId: out ? selfId : chatId,
       kind,
       text,
@@ -20291,8 +20464,16 @@ async function downloadMedia(file) {
 }
 
 // weixin/src/platform.ts
+var defaultPlatformT = (key, params) => {
+  const template = en_default.messages[key] ?? key;
+  if (!params)
+    return template;
+  return template.replace(/\{\{(\w+)\}\}/g, (match, name) => {
+    const value = params[name];
+    return value === undefined ? match : String(value);
+  });
+};
 var CACHE_LIMIT = 5000;
-var VOICE_NO_TEXT = "\u8FD9\u6761\u8BED\u97F3\u6CA1\u80FD\u8F6C\u6210\u6587\u5B57\uFF0C\u9EBB\u70E6\u518D\u53D1\u4E00\u6B21\u6216\u8005\u6253\u5B57";
 var CONTEXT_TOKEN_MAX_AGE_SECONDS = 24 * 3600;
 function readJson(file, fallback) {
   if (!existsSync3(file))
@@ -20312,9 +20493,9 @@ function writeJson(file, value) {
 function errorText(error) {
   return error instanceof Error ? error.message : String(error);
 }
-function title(peer) {
+function title(peer, t) {
   const local = peer.split("@")[0] || peer;
-  return `\u5FAE\u4FE1\u7528\u6237 ${local.slice(-6)}`;
+  return t("chat.userTitle", { suffix: local.slice(-6) });
 }
 
 class WeixinPlatform {
@@ -20356,6 +20537,9 @@ class WeixinPlatform {
   now() {
     return this.deps.now?.() ?? Date.now();
   }
+  get t() {
+    return this.context?.t ?? defaultPlatformT;
+  }
   get log() {
     return this.context?.log;
   }
@@ -20392,24 +20576,24 @@ class WeixinPlatform {
   }
   canPushToPeer(peerId) {
     if (this.isReauthRequired()) {
-      return { ok: false, hint: "\u5FAE\u4FE1\u4F1A\u8BDD\u5DF2\u8FC7\u671F\uFF0C\u8BF7\u91CD\u65B0\u626B\u7801\u767B\u5F55" };
+      return { ok: false, hint: this.t("status.sessionExpired") };
     }
     this.load();
     const entry = this.contexts[peerId];
     if (!entry?.contextToken) {
-      return { ok: false, hint: "\u5728\u5FAE\u4FE1\u91CC\u7ED9\u673A\u5668\u4EBA\u53D1\u4E00\u53E5\u8BDD\u4EE5\u6062\u590D\u63A8\u9001" };
+      return { ok: false, hint: this.t("push.sendMessageToResume") };
     }
     if (entry.lastTs !== null) {
       const nowSec = Math.floor(this.now() / 1000);
       if (nowSec - entry.lastTs > CONTEXT_TOKEN_MAX_AGE_SECONDS) {
-        return { ok: false, hint: "\u5728\u5FAE\u4FE1\u91CC\u7ED9\u673A\u5668\u4EBA\u53D1\u4E00\u53E5\u8BDD\u4EE5\u6062\u590D\u63A8\u9001" };
+        return { ok: false, hint: this.t("push.sendMessageToResume") };
       }
     }
     return { ok: true };
   }
   file(name) {
     if (!this.context)
-      throw new PlatformError("other", "\u7F3A\u5C11\u5FAE\u4FE1\u8D26\u53F7\u76EE\u5F55");
+      throw new PlatformError("other", "Missing WeChat account directory");
     mkdirSync2(this.context.accountDir, { recursive: true, mode: 448 });
     return join3(this.context.accountDir, name);
   }
@@ -20424,17 +20608,17 @@ class WeixinPlatform {
   }
   ensure() {
     if (this.closed)
-      throw new PlatformError("other", "\u5FAE\u4FE1\u9002\u914D\u5668\u5DF2\u5173\u95ED");
+      throw new PlatformError("other", "WeChat adapter is closed");
     if (this.client)
       return this.client;
     if (!this.context)
-      throw new PlatformError("other", "\u7F3A\u5C11\u5FAE\u4FE1\u8D26\u53F7\u76EE\u5F55");
+      throw new PlatformError("other", "Missing WeChat account directory");
     if (this.now() < this.blockedUntil) {
-      throw new PlatformError("auth-invalid", "\u5FAE\u4FE1\u4F1A\u8BDD\u5DF2\u8FC7\u671F\uFF0C\u8BF7\u91CD\u65B0\u626B\u7801\u767B\u5F55");
+      throw new PlatformError("auth-invalid", this.t("status.sessionExpired"));
     }
     this.credentials ??= this.context.credentials ?? readCredentials(this.context.accountDir) ?? undefined;
     if (!this.credentials) {
-      throw new PlatformError("auth-invalid", "\u5C1A\u672A\u767B\u5F55\u5FAE\u4FE1 Bot");
+      throw new PlatformError("auth-invalid", this.t("error.notLoggedIn"));
     }
     this.load();
     this.selfId = this.context.ids.toInt("bot", this.credentials.botId);
@@ -20455,7 +20639,7 @@ class WeixinPlatform {
     const credentials = this.credentials;
     return {
       id: this.selfId,
-      name: "\u5FAE\u4FE1 Bot",
+      name: this.t("chat.botName"),
       username: credentials.botId,
       phone: ""
     };
@@ -20481,7 +20665,7 @@ class WeixinPlatform {
               this.handle(raw);
               this.markInbox(raw.seq, "done");
             } catch (error) {
-              this.log?.error?.("\u5FAE\u4FE1\u6D88\u606F\u6620\u5C04\u5931\u8D25", {
+              this.log?.error?.("Failed to map WeChat message", {
                 error: errorText(error),
                 seq: raw.seq
               });
@@ -20508,7 +20692,7 @@ class WeixinPlatform {
           return;
         }
         this.setState("connecting");
-        this.log?.warn?.("\u5FAE\u4FE1\u957F\u8F6E\u8BE2\u5931\u8D25\uFF0C\u9000\u907F\u91CD\u8BD5", {
+        this.log?.warn?.("WeChat long poll failed; backing off", {
           error: errorText(error),
           backoffMs: backoff
         });
@@ -20532,7 +20716,9 @@ class WeixinPlatform {
       ids: this.context.ids,
       selfId: this.selfId,
       sent: this.sent,
-      now: this.now()
+      now: this.now(),
+      botName: this.t("chat.botName"),
+      peerName: this.t("chat.peerName")
     });
     const message = mapped.message;
     const peer = (message.out ? raw.to_user_id : raw.from_user_id) ?? "";
@@ -20540,15 +20726,15 @@ class WeixinPlatform {
       const old = this.contexts[peer];
       this.contexts[peer] = {
         contextToken: raw.context_token || old?.contextToken || "",
-        title: old?.title ?? title(peer),
+        title: old?.title ?? title(peer, this.t),
         lastTs: Math.max(old?.lastTs ?? 0, message.ts) || null
       };
     }
     if (!message.out && message.kind === "voice" && !message.text) {
       if (this.mode !== "readonly") {
-        this.sendText(message.chatId, VOICE_NO_TEXT, {
+        this.sendText(message.chatId, this.t("message.voiceNoText"), {
           signal: this.abort.signal
-        }).catch((error) => this.log?.warn?.("\u5FAE\u4FE1\u8BED\u97F3\u65E0\u8F6C\u5199\u63D0\u793A\u53D1\u9001\u5931\u8D25", {
+        }).catch((error) => this.log?.warn?.("Failed to send WeChat voice fallback hint", {
           error: errorText(error)
         }));
       }
@@ -20597,7 +20783,7 @@ class WeixinPlatform {
     writeJson(this.file("contexts.json"), this.contexts);
     this.blockedUntil = this.now() + 3600000;
     this.setState("error");
-    this.log?.error?.("\u5FAE\u4FE1\u4F1A\u8BDD\u5DF2\u8FC7\u671F\uFF0C\u9700\u8981\u91CD\u65B0\u626B\u7801\u767B\u5F55");
+    this.log?.error?.("WeChat session expired; QR code re-login required");
   }
   async syncDialogs() {
     this.ensure();
@@ -20631,19 +20817,19 @@ class WeixinPlatform {
   peer(cid) {
     const raw = this.context?.ids.toRaw("user", cid);
     if (!raw) {
-      throw new PlatformError("forbidden", "\u5FAE\u4FE1\u6CA1\u6709\u8FD9\u4E2A\u4F1A\u8BDD\u7684 context_token\uFF0C\u65E0\u6CD5\u4E3B\u52A8\u53D1\u6D88\u606F");
+      throw new PlatformError("forbidden", this.t("error.noContextToken"));
     }
     return raw;
   }
   token(peer) {
     const entry = this.contexts[peer];
     if (!entry?.contextToken) {
-      throw new PlatformError("forbidden", "\u5FAE\u4FE1\u4F1A\u8BDD\u7F3A\u5C11 context_token\uFF0C\u65E0\u6CD5\u4E3B\u52A8\u53D1\u6D88\u606F");
+      throw new PlatformError("forbidden", this.t("error.noContextToken"));
     }
     if (entry.lastTs !== null) {
       const nowSec = Math.floor(this.now() / 1000);
       if (nowSec - entry.lastTs > CONTEXT_TOKEN_MAX_AGE_SECONDS) {
-        throw new PlatformError("forbidden", "\u5FAE\u4FE1\u4F1A\u8BDD context_token \u5DF2\u8D85\u8FC7\u6D3B\u8DC3\u7A97\u53E3\uFF0C\u65E0\u6CD5\u4E3B\u52A8\u53D1\u6D88\u606F");
+        throw new PlatformError("forbidden", this.t("error.contextTokenExpired"));
       }
     }
     return entry.contextToken;
@@ -20654,7 +20840,7 @@ class WeixinPlatform {
       id,
       ts: Math.floor(this.now() / 1000),
       out: true,
-      sender: "\u5FAE\u4FE1 Bot",
+      sender: this.t("chat.botName"),
       senderId: this.selfId,
       kind,
       text,
@@ -20696,7 +20882,7 @@ class WeixinPlatform {
   }
   async sendTextToPeer(peerId, text, signal = new AbortController().signal) {
     if (!this.context)
-      throw new PlatformError("other", "\u7F3A\u5C11\u5FAE\u4FE1\u4E0A\u4E0B\u6587");
+      throw new PlatformError("other", "Missing WeChat context");
     const cid = this.context.ids.toInt("user", peerId);
     return this.sendText(cid, text, { signal });
   }
@@ -20706,7 +20892,7 @@ class WeixinPlatform {
     const contextToken = this.token(peer);
     const chunks = splitText(text);
     if (!chunks.length)
-      throw new PlatformError("other", "\u5FAE\u4FE1\u6D88\u606F\u4E3A\u7A7A");
+      throw new PlatformError("other", this.t("error.emptyMessage"));
     let last;
     for (const chunk of chunks) {
       options.signal.throwIfAborted();
@@ -20724,7 +20910,7 @@ class WeixinPlatform {
     return last;
   }
   async sendExpression(_cid, _ref, _o) {
-    throw new PlatformError("forbidden", "\u5FAE\u4FE1 Bot \u4E0D\u652F\u6301\u53D1\u9001\u8868\u60C5");
+    throw new PlatformError("forbidden", this.t("error.stickersUnsupported"));
   }
   async sendPhoto(cid, file, options) {
     const client = this.ensure();
@@ -20748,11 +20934,11 @@ class WeixinPlatform {
       aeskey
     }, { signal: options.signal });
     if (!upload.upload_param) {
-      throw new PlatformError("other", "getuploadurl \u6CA1\u6709\u8FD4\u56DE upload_param");
+      throw new PlatformError("other", "getuploadurl did not return upload_param");
     }
     const key = decodeAesKey(aeskey);
     if (!key)
-      throw new PlatformError("other", "\u5FAE\u4FE1\u4E0A\u4F20 AES key \u65E0\u6548");
+      throw new PlatformError("other", "Invalid WeChat upload AES key");
     const ciphertext = encryptEcb(file.bytes, key);
     const encryptedParam = await uploadMedia({
       fetch: client.fetchImpl,
@@ -20794,11 +20980,11 @@ class WeixinPlatform {
       aeskey
     }, { signal: options.signal });
     if (!upload.upload_param) {
-      throw new PlatformError("other", "getuploadurl \u6CA1\u6709\u8FD4\u56DE upload_param");
+      throw new PlatformError("other", "getuploadurl did not return upload_param");
     }
     const key = decodeAesKey(aeskey);
     if (!key)
-      throw new PlatformError("other", "\u5FAE\u4FE1\u4E0A\u4F20 AES key \u65E0\u6548");
+      throw new PlatformError("other", "Invalid WeChat upload AES key");
     const ciphertext = encryptEcb(file.bytes, key);
     const encryptedParam = await uploadMedia({
       fetch: client.fetchImpl,
@@ -20819,10 +21005,10 @@ class WeixinPlatform {
     return this.sentMessage(cid, id, "", "media");
   }
   async react(_cid, _mid, _emoji, _o) {
-    throw new PlatformError("forbidden", "\u5FAE\u4FE1 Bot \u4E0D\u652F\u6301\u8868\u60C5\u56DE\u5E94");
+    throw new PlatformError("forbidden", this.t("error.reactionsUnsupported"));
   }
   async markRead(_cid, _o) {
-    throw new PlatformError("forbidden", "\u5FAE\u4FE1\u4E0D\u63D0\u4F9B\u5DF2\u8BFB\u63A5\u53E3");
+    throw new PlatformError("forbidden", this.t("error.readReceiptsUnsupported"));
   }
   async pulseTyping(peerId) {
     if (this.mode === "readonly")
@@ -20862,7 +21048,7 @@ class WeixinPlatform {
         await loop;
       } catch (error) {
         if (!(error instanceof AbortError)) {
-          this.log?.warn?.("\u5FAE\u4FE1\u8F93\u5165\u72B6\u6001\u5237\u65B0\u5931\u8D25", {
+          this.log?.warn?.("WeChat typing indicator refresh failed", {
             error: errorText(error)
           });
         }
@@ -20878,7 +21064,7 @@ class WeixinPlatform {
       return cached.ticket;
     const result = await this.client.post("/ilink/bot/getconfig", { context_token: contextToken, ilink_user_id: peer }, { signal });
     if (!result.typing_ticket) {
-      throw new PlatformError("other", "getconfig \u6CA1\u6709\u8FD4\u56DE typing_ticket");
+      throw new PlatformError("other", "getconfig did not return typing_ticket");
     }
     this.tickets.set(peer, {
       ticket: result.typing_ticket,
@@ -20887,7 +21073,7 @@ class WeixinPlatform {
     return result.typing_ticket;
   }
   async edit(_cid, _mid, _text) {
-    throw new PlatformError("forbidden", "\u5FAE\u4FE1 Bot \u4E0D\u652F\u6301\u7F16\u8F91\u6D88\u606F");
+    throw new PlatformError("forbidden", this.t("error.editUnsupported"));
   }
   async logOut() {
     for (const name of [
@@ -20903,7 +21089,7 @@ class WeixinPlatform {
     await this.close();
   }
   async readers(_cid, _mid) {
-    return { why: "\u5FAE\u4FE1\u4E0D\u63D0\u4F9B\u5DF2\u8BFB" };
+    return { why: this.t("status.noReadReceipts") };
   }
   async media(cid, mid, _kind) {
     const ref = this.mediaRefs[`${cid}:${mid}`];
@@ -20931,8 +21117,8 @@ var WEIXIN_PAGE_ID = "weixin.channel";
 var SECRET_BOT_TOKEN_KEY = "botToken";
 var STORAGE_ACCOUNT_META_KEY = "accountMeta";
 var weixinSettingsSchema = object2({
-  apiBaseUrl: string4().default(DEFAULT_BASE_URL).describe("\u5FAE\u4FE1\u6D88\u606F\u901A\u9053\u670D\u52A1\u5730\u5740\uFF08iLink Bot API \u57FA\u7840\u5730\u5740\uFF09"),
-  readonlyMode: boolean4().default(false).describe("\u53EA\u8BFB\u6F14\u7EC3\u6A21\u5F0F\uFF08\u5F00\u542F\u540E\u62E6\u622A\u4E00\u5207\u51FA\u7AD9\u53D1\u6D88\u606F\u8BF7\u6C42\uFF0C\u4EC5\u7528\u4E8E\u672C\u5730\u6F14\u7EC3\u4E0E\u6D4B\u8BD5\u9A8C\u8BC1\uFF09")
+  apiBaseUrl: string4().default(DEFAULT_BASE_URL).describe("WeChat messaging channel service URL (iLink Bot API base URL)."),
+  readonlyMode: boolean4().default(false).describe("Rehearsal mode for local testing: blocks all outbound messages.")
 });
 function resolveWeixinStateDir(explicitDir) {
   if (explicitDir)
@@ -20955,13 +21141,13 @@ function mapPlatformState(state) {
 function createWeixinPlugin(options = {}) {
   return definePlugin({
     id: WEIXIN_CHANNEL_ID,
-    name: "\u5FAE\u4FE1",
-    description: "\u901A\u8FC7\u624B\u673A\u5FAE\u4FE1\u626B\u7801\u8FDE\u63A5\u672C\u4EBA\u79C1\u804A\uFF0C\u652F\u6301\u4E0E\u5168\u5C40\u79D8\u4E66\u8FDC\u7A0B\u5BF9\u8BDD\u6D3E\u6D3B\u53CA\u7F16\u53F7\u56DE\u590D\u5904\u7406\u5F85\u529E\u4E8B\u9879\u3002",
-    version: "0.1.0",
+    name: en_default.name,
+    description: en_default.description,
+    version: "0.2.0",
     author: "Mira",
     builtin: false,
     essential: false,
-    api: "^1",
+    api: "^1.1",
     requires: ["app"],
     extensionPoints: [
       CHANNEL_CONTRIBUTION_POINT,
@@ -20969,6 +21155,7 @@ function createWeixinPlugin(options = {}) {
       COMMAND_CONTRIBUTION_POINT
     ],
     readme: README_default,
+    locales: { en: en_default, "zh-CN": zh_CN_default },
     settings: weixinSettingsSchema,
     apply(ctx) {
       const app = ctx.service("app").forPlugin(WEIXIN_CHANNEL_ID);
@@ -21009,7 +21196,8 @@ function createWeixinPlugin(options = {}) {
           accountDir,
           mode: resolveRunMode(),
           ids,
-          credentials: creds
+          credentials: creds,
+          t: (key, params) => ctx.t(key, params)
         }, {
           fetch: options.fetchImpl,
           now: options.now
@@ -21020,7 +21208,7 @@ function createWeixinPlugin(options = {}) {
             return;
           if (inst.isReauthRequired()) {
             reauthRequired = true;
-            lastError = "\u5FAE\u4FE1\u4F1A\u8BDD\u5DF2\u8FC7\u671F\uFF0C\u8BF7\u91CD\u65B0\u626B\u7801\u767B\u5F55";
+            lastError = undefined;
           } else if (state === "online") {
             reauthRequired = false;
             lastError = undefined;
@@ -21098,7 +21286,8 @@ function createWeixinPlugin(options = {}) {
             baseUrl: ctx.config.apiBaseUrl.trim() || DEFAULT_BASE_URL,
             mode: resolveRunMode(),
             fetch: options.fetchImpl,
-            memoryOnlyCredentials: true
+            memoryOnlyCredentials: true,
+            t: (key, params) => ctx.t(key, params)
           });
         }
         return activeLogin;
@@ -21123,7 +21312,7 @@ function createWeixinPlugin(options = {}) {
             const creds = state.done.credentials ?? loginCredsByLid.get(loginId);
             loginCredsByLid.delete(loginId);
             if (!creds) {
-              throw new Error("\u5FAE\u4FE1\u626B\u7801\u5B8C\u6210\u4F46\u672A\u83B7\u53D6\u5230\u6709\u6548\u51ED\u8BC1");
+              throw new Error(ctx.t("login.missingCredentials"));
             }
             const meta = {
               botId: creds.botId,
@@ -21141,10 +21330,8 @@ function createWeixinPlugin(options = {}) {
               account: creds.botId
             };
           }
-          const isRefreshed = state.next.hint.includes("\u5DF2\u5237\u65B0");
-          const isScanned = state.next.hint.includes("\u5DF2\u626B\u7801");
           return {
-            status: isRefreshed ? "refreshed" : isScanned ? "scanned" : "waiting",
+            status: state.next.status ?? "waiting",
             loginId,
             qrContent: state.next.qr,
             hint: state.next.hint
@@ -21160,10 +21347,10 @@ function createWeixinPlugin(options = {}) {
           return {
             state: "error",
             ...currentMeta?.botId ? { account: currentMeta.botId } : {},
-            error: "\u9700\u8981\u91CD\u65B0\u626B\u7801",
+            error: ctx.t("status.reauthRequired"),
             reauthRequired: true,
             pushReachable: false,
-            pushHint: "\u5FAE\u4FE1\u767B\u5F55\u5DF2\u8FC7\u671F\uFF0C\u8BF7\u91CD\u65B0\u626B\u7801\u7ED1\u5B9A",
+            pushHint: ctx.t("status.reauthHint"),
             updatedAt: Date.now()
           };
         }
@@ -21208,8 +21395,12 @@ function createWeixinPlugin(options = {}) {
       });
       const provider = {
         id: WEIXIN_CHANNEL_ID,
-        name: "\u5FAE\u4FE1",
-        description: "\u5FAE\u4FE1\u4E2A\u4EBA\u79C1\u804A\u53CC\u5411\u8FDC\u7A0B\u5BF9\u8BDD\u901A\u9053",
+        get name() {
+          return ctx.t("channel.name");
+        },
+        get description() {
+          return ctx.t("channel.description");
+        },
         icon: "message-circle",
         caps: {
           buttons: false,
@@ -21219,11 +21410,11 @@ function createWeixinPlugin(options = {}) {
         status: () => computeStatus(),
         canProactivePush(target) {
           if (!platform) {
-            return { ok: false, hint: "\u5C1A\u672A\u626B\u7801\u8FDE\u63A5\u5FAE\u4FE1" };
+            return { ok: false, hint: ctx.t("status.notScanned") };
           }
           const peer = target.trim() || currentMeta?.userId || "";
           if (!peer) {
-            return { ok: false, hint: "\u5C1A\u672A\u7ED1\u5B9A\u5FAE\u4FE1\u79C1\u804A" };
+            return { ok: false, hint: ctx.t("status.notBound") };
           }
           return platform.canPushToPeer(peer);
         },
@@ -21231,7 +21422,7 @@ function createWeixinPlugin(options = {}) {
           if (!platform || !currentMeta) {
             return {
               ok: false,
-              error: "\u5C1A\u672A\u8FDE\u63A5\u5FAE\u4FE1\uFF0C\u8BF7\u5148\u626B\u7801\u7ED1\u5B9A"
+              error: ctx.t("status.notConnectedSend")
             };
           }
           const peer = (message.target ?? "").trim() || currentMeta.userId;
@@ -21247,7 +21438,7 @@ function createWeixinPlugin(options = {}) {
             const msg = err instanceof Error ? err.message : String(err);
             if (err instanceof PlatformError && err.code === "auth-invalid") {
               reauthRequired = true;
-              lastError = "\u9700\u8981\u91CD\u65B0\u626B\u7801";
+              lastError = undefined;
             } else {
               lastError = msg;
             }
@@ -21265,7 +21456,7 @@ function createWeixinPlugin(options = {}) {
           return [
             {
               id: currentMeta.userId,
-              name: `\u672C\u4EBA\u79C1\u804A (${currentMeta.userId.slice(0, 12)})`,
+              name: ctx.t("target.private", { id: currentMeta.userId.slice(0, 12) }),
               kind: "dm"
             }
           ];
@@ -21290,8 +21481,12 @@ function createWeixinPlugin(options = {}) {
         pluginId: WEIXIN_CHANNEL_ID,
         slot: UI_PAGE_CONTRIBUTION_POINT,
         scope: "global",
-        title: "\u5FAE\u4FE1",
-        description: "\u67E5\u770B\u5FAE\u4FE1\u8FDE\u63A5\u72B6\u6001\u3001\u63A8\u9001\u53EF\u8FBE\u6027\u4E0E\u6700\u8FD1\u6D88\u606F\u8BB0\u5F55",
+        get title() {
+          return ctx.t("page.title");
+        },
+        get description() {
+          return ctx.t("page.description");
+        },
         icon: "message-circle",
         order: 31,
         async render() {
@@ -21305,59 +21500,61 @@ function createWeixinPlugin(options = {}) {
             blocks.push({
               type: "notice",
               tone: "danger",
-              title: "\u5FAE\u4FE1\u767B\u5F55\u5DF2\u8FC7\u671F",
-              message: "\u8BF7\u524D\u5F80\u300C\u8BBE\u7F6E \u2192 \u8FDC\u7A0B\u8BBF\u95EE\u4E0E\u8BBE\u5907\u300D\u91CD\u65B0\u626B\u7801\u767B\u5F55\uFF0C\u6216\u76F4\u63A5\u8FD0\u884C\u4E0B\u65B9\u547D\u4EE4\u3002"
+              title: ctx.t("page.notice.expiredTitle"),
+              message: ctx.t("page.notice.expiredMessage")
             });
             blocks.push({
               type: "command",
-              title: "\u91CD\u65B0\u626B\u7801\u767B\u5F55",
+              title: ctx.t("page.notice.reloginCommandTitle"),
               command: "mira remote-control bind weixin"
             });
           } else if (st.state === "disconnected") {
             blocks.push({
               type: "notice",
               tone: "warning",
-              title: "\u5C1A\u672A\u7ED1\u5B9A\u5FAE\u4FE1",
-              message: "\u8BF7\u524D\u5F80\u300C\u8BBE\u7F6E \u2192 \u8FDC\u7A0B\u8BBF\u95EE\u4E0E\u8BBE\u5907\u300D\u626B\u7801\u7ED1\u5B9A\u672C\u4EBA\u5FAE\u4FE1\u79C1\u804A\u3002"
+              title: ctx.t("page.notice.notBoundTitle"),
+              message: ctx.t("page.notice.notBoundMessage")
             });
           } else if (!st.pushReachable && st.pushHint) {
             blocks.push({
               type: "notice",
               tone: "warning",
-              title: "\u4E3B\u52A8\u63A8\u9001\u6682\u4E0D\u53EF\u8FBE",
+              title: ctx.t("page.notice.pushUnreachableTitle"),
               message: st.pushHint
             });
           }
           blocks.push({
             type: "key-value",
-            title: "\u901A\u9053\u72B6\u6001",
+            title: ctx.t("page.status.title"),
             entries: [
               {
-                label: "\u8FDE\u63A5\u72B6\u6001",
-                value: st.reauthRequired ? "\u9700\u8981\u91CD\u65B0\u626B\u7801" : st.state === "connected" ? "\u5728\u7EBF" : st.state === "connecting" ? "\u8FDE\u63A5\u4E2D" : "\u672A\u8FDE\u63A5"
+                label: ctx.t("page.status.connectionLabel"),
+                value: st.reauthRequired ? ctx.t("status.reauthRequired") : st.state === "connected" ? ctx.t("status.connected") : st.state === "connecting" ? ctx.t("status.connecting") : ctx.t("status.disconnected")
               },
               {
-                label: "Bot \u6807\u8BC6",
-                value: st.account ?? "\u672A\u767B\u5F55",
+                label: ctx.t("page.status.botLabel"),
+                value: st.account ?? ctx.t("status.notLoggedIn"),
                 mono: true
               },
               {
-                label: "\u4E3B\u52A8\u63A8\u9001",
-                value: st.pushReachable ? "\u53EF\u8FBE" : st.pushHint ?? "\u7B49\u5F85\u5165\u7AD9\u4E92\u52A8\u6FC0\u6D3B"
+                label: ctx.t("page.status.pushLabel"),
+                value: st.pushReachable ? ctx.t("push.reachable") : st.pushHint ?? ctx.t("push.waitingForInbound")
               }
             ]
           });
           blocks.push({
             type: "list",
-            title: "\u6700\u8FD1\u6D88\u606F\u8BB0\u5F55",
-            emptyMessage: "\u6682\u65E0\u6536\u53D1\u8BB0\u5F55",
+            title: ctx.t("page.messages.title"),
+            emptyMessage: ctx.t("page.messages.empty"),
             items: recent.slice().reverse().map((m) => ({
               id: m.id,
               title: m.text,
-              subtitle: m.direction === "inbound" ? `\u6765\u81EA ${m.senderName ?? "\u5FAE\u4FE1"}` : `\u53D1\u9001\u81F3 ${m.target}`,
+              subtitle: m.direction === "inbound" ? ctx.t("page.messages.from", {
+                sender: m.senderName ?? ctx.t("channel.name")
+              }) : ctx.t("page.messages.to", { target: m.target }),
               badges: [
                 {
-                  label: m.direction === "inbound" ? "\u6536\u5230" : "\u53D1\u51FA",
+                  label: ctx.t(m.direction === "inbound" ? "page.messages.inbound" : "page.messages.outbound"),
                   tone: m.direction === "inbound" ? "brand" : "success"
                 }
               ],
@@ -21365,12 +21562,12 @@ function createWeixinPlugin(options = {}) {
             }))
           });
           return {
-            title: "\u5FAE\u4FE1",
-            subtitle: st.account ? `\u5DF2\u8FDE\u63A5 ${st.account}` : "\u5FAE\u4FE1\u4E2A\u4EBA\u5BF9\u8BDD\u901A\u9053",
+            title: ctx.t("page.title"),
+            subtitle: st.account ? ctx.t("page.subtitle.connected", { account: st.account }) : ctx.t("page.subtitle.default"),
             headerActions: currentMeta ? [
               {
                 id: "logout",
-                label: "\u9000\u51FA\u767B\u5F55",
+                label: ctx.t("page.action.logout"),
                 icon: "log-out",
                 variant: "default"
               }
@@ -21383,13 +21580,13 @@ function createWeixinPlugin(options = {}) {
             await logout();
             return {
               ok: true,
-              message: "\u5DF2\u9000\u51FA\u5FAE\u4FE1\u767B\u5F55\u5E76\u6E05\u7406\u672C\u5730\u51ED\u8BC1",
+              message: ctx.t("page.action.loggedOut"),
               tone: "success"
             };
           }
           return {
             ok: false,
-            message: `\u672A\u77E5\u64CD\u4F5C\uFF1A${actionId}`,
+            message: ctx.t("page.action.unknown", { actionId }),
             tone: "warning"
           };
         }

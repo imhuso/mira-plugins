@@ -17,10 +17,17 @@ describe("secretary plugin", () => {
     expect(defaultSecretaryPlugin.extensionPoints).toEqual([
       SECRETARY_CONTRIBUTION_POINT,
     ]);
-    expect(defaultSecretaryPlugin.name).toMatch(/秘书/);
-    expect(defaultSecretaryPlugin.name).toMatch(/Secretary/);
-    expect(defaultSecretaryPlugin.description).toMatch(/跨项目统筹助手/);
+    expect(defaultSecretaryPlugin.name).toBe("Secretary");
     expect(defaultSecretaryPlugin.description).toMatch(/cross-project assistant/i);
+    expect(defaultSecretaryPlugin.name).not.toContain("/");
+    expect(defaultSecretaryPlugin.locales?.en).toMatchObject({
+      name: "Secretary",
+      description: expect.stringMatching(/cross-project assistant/i),
+    });
+    expect(defaultSecretaryPlugin.locales?.["zh-CN"]).toMatchObject({
+      name: "秘书",
+      description: expect.stringMatching(/跨项目统筹助手/),
+    });
     expect(defaultSecretaryPlugin.readme).toEqual(expect.stringMatching(/\S/));
   });
 

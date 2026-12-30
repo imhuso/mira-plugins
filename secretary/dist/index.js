@@ -9069,6 +9069,16 @@ mira secretary board
 mira secretary history
 \`\`\`
 `;
+// secretary/locales/en.json
+var en_default = {
+  name: "Secretary",
+  description: "Optional cross-project assistant that tracks sessions, dispatches approved tasks, and reports back without losing history or settings when disabled or removed."
+};
+// secretary/locales/zh-CN.json
+var zh_CN_default = {
+  name: "\u79D8\u4E66",
+  description: "\u53EF\u9009\u7684\u8DE8\u9879\u76EE\u7EDF\u7B79\u52A9\u624B\uFF1A\u5DE1\u68C0\u4F1A\u8BDD\u8FDB\u5EA6\u3001\u6309\u6388\u6743\u6D3E\u53D1\u4EFB\u52A1\u5E76\u56DE\u4F20\u7ED3\u679C\uFF0C\u5173\u95ED\u6216\u5378\u8F7D\u4E0D\u5220\u9664\u5386\u53F2\u5BF9\u8BDD\u4E0E\u8BBE\u7F6E\u3002"
+};
 
 // .mira/node_modules/.bun/yaml@2.9.1/node_modules/yaml/dist/index.js
 var composer = require_composer();
@@ -12226,7 +12236,7 @@ var error = () => {
     }
   };
 };
-function en_default() {
+function en_default2() {
   return {
     localeError: error()
   };
@@ -13704,7 +13714,7 @@ var safeDecodeAsync = /* @__PURE__ */ _safeDecodeAsync(ZodRealError);
 // .mira/node_modules/.bun/zod@4.6.7/node_modules/zod/v4/classic/schemas.js
 function _ensureDefaultLocale() {
   if (!globalConfig.localeError)
-    config(en_default());
+    config(en_default2());
 }
 function _ensureDefaultMemoizer() {
   if (!globalConfig.memoizer)
@@ -14540,15 +14550,16 @@ var SECRETARY_PLUGIN_ID = "secretary";
 function createSecretaryPlugin() {
   return definePlugin({
     id: SECRETARY_PLUGIN_ID,
-    name: "\u79D8\u4E66 / Secretary",
-    description: "\u53EF\u9009\u7684\u8DE8\u9879\u76EE\u7EDF\u7B79\u52A9\u624B\uFF1A\u5DE1\u68C0\u4F1A\u8BDD\u8FDB\u5EA6\u3001\u6309\u6388\u6743\u6D3E\u53D1\u4EFB\u52A1\u5E76\u56DE\u4F20\u7ED3\u679C\uFF0C\u5173\u95ED\u6216\u5378\u8F7D\u4E0D\u5220\u9664\u5386\u53F2\u5BF9\u8BDD\u4E0E\u8BBE\u7F6E\u3002 / Optional cross-project assistant that tracks sessions, dispatches approved tasks, and reports back without losing history or settings when disabled or removed.",
-    version: "0.1.0",
+    name: en_default.name,
+    description: en_default.description,
+    version: "0.2.0",
     author: "Mira",
     builtin: false,
     essential: false,
     api: "^1",
     extensionPoints: [SECRETARY_CONTRIBUTION_POINT],
     readme: README_default,
+    locales: { en: en_default, "zh-CN": zh_CN_default },
     apply(ctx) {
       const contribution = { id: SECRETARY_PLUGIN_ID };
       ctx.contribute(SECRETARY_CONTRIBUTION_POINT, contribution);

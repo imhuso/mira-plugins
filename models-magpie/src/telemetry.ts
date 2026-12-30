@@ -1,3 +1,4 @@
+import en from "../locales/en.json";
 import { execFile } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -174,23 +175,35 @@ export function formatServedModelShort(servedId: string): string {
     : trimmed;
 }
 
+type Translate = (key: string, params?: Readonly<Record<string, string | number>>) => string;
+
+const defaultTelemetryT: Translate = (key, params) => {
+  const template = (en.messages as Readonly<Record<string, string>>)[key] ?? key;
+  if (!params) return template;
+  return template.replace(/\{\{(\w+)\}\}/g, (match, name: string) => {
+    const value = params[name];
+    return value === undefined ? match : String(value);
+  });
+};
+
 /**
  * Extracts actionable routing alerts (provider failover / failure, or account
  * switch invalidating prompt cache). Ignores client-cancelled 499 requests.
  */
 export function extractRouteAlerts(
   route: MagpieRouteRecord,
+  t: Translate = defaultTelemetryT,
 ): readonly MagpieRouteAlert[] {
   if (route.status === 499) return [];
   const alerts: MagpieRouteAlert[] = [];
   const tries = route.tries ?? [];
-  const failed = tries.filter((t) => t.status !== 200 && t.status !== 499);
+  const failed = tries.filter((tItem) => tItem.status !== 200 && tItem.status !== 499);
   if (failed.length > 0) {
     const reasons = [
       ...new Set(
         failed.map(
-          (t) =>
-            `${t.id ?? "upstream"} ${t.fail === "refused" ? "拒答" : String(t.status ?? "?")}`,
+          (tItem) =>
+            `${tItem.id ?? "upstream"} ${tItem.fail === "refused" ? t("alert.refused") : String(tItem.status ?? "?")}`,
         ),
       ),
     ];
@@ -203,17 +216,18 @@ export function extractRouteAlerts(
         }
       }
     }
+    const reasonText = reasons.join(", ");
     alerts.push({
       key: `fail:${reasons.join(",")}`,
       text: served
-        ? `路由切换：${reasons.join("、")} → ${served}`
-        : `上游请求失败：${reasons.join("、")}`,
+        ? t("alert.failover", { reasons: reasonText, served })
+        : t("alert.upstreamFailed", { reasons: reasonText }),
     });
   }
   if (route.affinity?.kept === false) {
     alerts.push({
       key: "cache",
-      text: "已切换上游账号，本轮缓存失效",
+      text: t("alert.cacheInvalidated"),
     });
   }
   return alerts;

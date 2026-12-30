@@ -1,0 +1,4 @@
+{
+  "name": "Secretary",
+  "description": "Optional cross-project assistant that tracks sessions, dispatches approved tasks, and reports back without losing history or settings when disabled or removed."
+}
